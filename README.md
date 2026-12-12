@@ -7,9 +7,17 @@ Funciones:
 
 - Búsqueda de canciones, artistas, álbumes y vídeos de YouTube (también por enlace), y exploración por géneros.
 - Páginas de artista y de álbum; seguir artistas y guardar álbumes.
-- Favoritos, listas, historial, cola, repetir y aleatorio.
-- Recomendaciones en Inicio calculadas en el dispositivo a partir del historial.
-- Pantalla de reproducción con cola, información del artista y visualizador.
+- Favoritos, listas, historial, cola, repetir y aleatorio (repetir y aleatorio se quedan guardados).
+- Recomendaciones en Inicio calculadas en el dispositivo a partir del historial y de tus listas
+  ("Porque escuchas…", "Basado en tu lista…"), y "Recomendadas" debajo de cada lista para añadir con un toque.
+- Pantalla de reproducción con letra sincronizada (LRCLIB), cola, información del artista y un visualizador grande
+  cuyos colores fluyen y laten con la música. En el ordenador, el panel derecho puede enseñar la letra o la cola.
+- Se ve la portada en lugar del vídeo (se puede activar el vídeo en Ajustes) y todas las canciones tienen portada:
+  las que no traen una la buscan en Deezer.
+- Las canciones empiezan rápido: `api/yt.ts` busca el vídeo en YouTube sin gastar el cupo de la API oficial, y las
+  siguientes de la cola (y la que tienes bajo el ratón) se buscan por adelantado.
+- Ahorro de batería: la gráfica se para en pausa o con la app oculta, a 30 fps en el móvil, y en el móvil o con
+  poca batería se quitan los efectos de desenfoque.
 - Resumen de escuchas ("Tu Onda") por año, mes o total, con imagen para compartir.
 - Ajustes de color, visualizador, modo compacto, reproducción automática, atajos de teclado y copia de seguridad.
 - Teclas multimedia y controles del sistema (Media Session API).
@@ -17,8 +25,9 @@ Funciones:
 - Cuenta con correo y contraseña, perfil (nombre, @usuario, foto) y amigos: los añades por su @usuario y ves qué están escuchando.
 - Importar listas de Spotify, YouTube Music, YouTube o Deezer pegando su enlace, o una lista de canciones en texto.
 
-> Los datos (favoritos, listas, estadísticas) se guardan **en cada dispositivo**. Para pasarlos a otro:
-> Ajustes → Exportar copia / Importar copia.
+> Con cuenta, favoritos, listas, historial, artistas y álbumes guardados y ajustes se guardan **en tu cuenta**
+> y son iguales en todos tus aparatos (`src/lib/sync.ts`). Sin cuenta se quedan en el dispositivo; para pasarlos
+> a otro: Ajustes → Exportar copia / Importar copia.
 
 ## Limitaciones (de YouTube, no de la app)
 
@@ -91,7 +100,8 @@ Sin configurar, la app funciona igual pero sin cuentas. Para activarlas (gratis)
 6. **Authentication → Configuración → Dominios autorizados**: añade `onda-spotify.vercel.app`.
 
 Qué se guarda en Firebase: tu perfil público (nombre, @usuario, foto pequeña, bio), a quién sigues y la canción
-que suena si tienes activado *Compartir lo que escucho*. Tus listas, favoritos e historial siguen solo en el dispositivo.
+que suena si tienes activado *Compartir lo que escucho*, y tu biblioteca y ajustes en `users/{uid}/library`
+(privado: solo lo lees tú). Si ya tenías publicadas las reglas, vuelve a pegar `firestore.rules` y pulsa **Publicar**.
 
 Para probar sin proyecto real: `npx firebase-tools emulators:start --project demo-onda` y, en otra terminal,
 `npm run dev -- --mode emulator --port 5174` (usa `.env.emulator`).
@@ -118,6 +128,8 @@ Solo en la de PC:
 
 - **Gráfica de sonido real**: `desktop/yt-spectrum.js` mide las frecuencias del vídeo que suena y se las pasa a la
   ventana. En la web y en Android la gráfica sigue el ritmo de la canción (el navegador no deja leer el sonido de YouTube).
+- **Volumen hasta el 150 %**, con un limitador para que no se rompa el sonido.
+- Al minimizar la ventana deja de dibujar animaciones (la música sigue).
 - **Discord Rich Presence**: tu perfil de Discord enseña "Escuchando Onda" con la canción, el artista, la portada y el
   tiempo (se puede quitar en Ajustes). Usa la aplicación "Onda" de Discord, cuyo ID está en `desktop/discord.cjs`.
 

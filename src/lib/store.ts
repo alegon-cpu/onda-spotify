@@ -51,6 +51,8 @@ export const settingsStore = createStore<Settings>('onda.settings', {
   greetingName: '',
   showExplicitHint: true,
   discord: true,
+  showVideo: false,
+  panelView: 'queue',
 });
 export const updateSettings = (p: Partial<Settings>) => settingsStore.set((s) => ({ ...s, ...p }));
 

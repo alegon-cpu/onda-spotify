@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { dominantColor } from '../lib/color';
 import { settingsStore, useStore } from '../lib/store';
-import { art, type Track } from '../lib/types';
+import type { Track } from '../lib/types';
+import { knownArt } from '../lib/artwork';
 
 /**
  * Luz de fondo de toda la app: la portada de lo que suena, muy difuminada,
@@ -9,7 +10,7 @@ import { art, type Track } from '../lib/types';
  */
 export function Ambient({ track }: { track: Track | null }) {
   const { dynamicColor } = useStore(settingsStore);
-  const img = track && dynamicColor ? art(track) : '';
+  const img = track && dynamicColor ? knownArt(track) : '';
   const [tint, setTint] = useState('');
   useEffect(() => {
     if (!img) return setTint('');

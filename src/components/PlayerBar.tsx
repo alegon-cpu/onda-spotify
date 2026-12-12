@@ -3,14 +3,17 @@ import { library, favoritesStore, useStore } from '../lib/store';
 import { fmtTime } from '../lib/format';
 import { art, trackKey } from '../lib/types';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
+import { MAX_VOLUME, usePosition } from '../hooks/usePlayer';
 import { useRouter } from '../hooks/useRouter';
 import { HeartIcon, HeartOutlineIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon, ExpandIcon } from './Icons';
 import { Visualizer } from './Visualizer';
+import { Art } from './Art';
 
 export function Seek({ compact }: { compact?: boolean }) {
   const { state, controls } = usePlayerCtx();
   const [dragging, setDragging] = useState<number | null>(null);
-  const shown = dragging ?? state.positionMs;
+  const pos = usePosition();
+  const shown = dragging ?? pos;
   const max = state.durationMs || 1;
   const commit = () => {
     if (dragging != null) controls.seek(dragging);
@@ -34,6 +37,13 @@ export function Seek({ compact }: { compact?: boolean }) {
       <span>{fmtTime(state.durationMs)}</span>
     </div>
   );
+}
+
+/** Barrita de progreso del móvil (solo se redibuja ella al avanzar). */
+function MiniProgress({ duration }: { duration: number }) {
+  const pos = usePosition();
+  const pct = duration ? Math.min(100, (pos / duration) * 100) : 0;
+  return <div className="mini-progress" style={{ width: `${pct}%` }} />;
 }
 
 export function Transport({ big }: { big?: boolean }) {
@@ -72,13 +82,12 @@ export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => 
   const { go } = useRouter();
   const fav = !!t && favs.some((f) => trackKey(f) === trackKey(t));
   if (!t) return null;
-  const pct = state.durationMs ? (state.positionMs / state.durationMs) * 100 : 0;
 
   return (
     <footer className="player">
-      <div className="mini-progress" style={{ width: `${pct}%` }} />
+      <MiniProgress duration={state.durationMs} />
       <div className="now" onClick={onOpen}>
-        <img src={art(t)} alt="" className={state.isPlaying ? 'spin-glow' : ''} />
+        <Art t={t} eager className={state.isPlaying ? 'spin-glow' : ''} />
         <div className="now-text">
           <span className="track-name">{t.title}</span>
           <span
@@ -131,9 +140,11 @@ export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => 
           <input
             type="range"
             min={0}
-            max={100}
+            max={MAX_VOLUME}
             value={state.volume}
-            style={{ ['--p' as string]: `${state.volume}%` }}
+            title={`${state.volume} %`}
+            className={state.volume > 100 ? 'boost' : ''}
+            style={{ ['--p' as string]: `${(state.volume / MAX_VOLUME) * 100}%` }}
             onChange={(e) => controls.setVolume(Number(e.target.value))}
             aria-label="Volumen"
           />

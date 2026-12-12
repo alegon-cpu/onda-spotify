@@ -51,6 +51,10 @@ export interface Settings {
   showExplicitHint: boolean;
   /** App de PC: mostrar en Discord lo que suena */
   discord: boolean;
+  /** Ver el vídeo de YouTube (si no, se ve la portada) */
+  showVideo: boolean;
+  /** Qué enseña el panel de la derecha */
+  panelView: 'queue' | 'lyrics';
 }
 
 /** Clave estable para comparar canciones aunque aún no tengan vídeo. */

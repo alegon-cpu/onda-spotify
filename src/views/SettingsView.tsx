@@ -10,6 +10,14 @@ import { fmtNum } from '../lib/format';
 import { ACCENTS } from '../lib/theme';
 import { AccountCard } from '../components/Account';
 import { useAccount } from '../lib/cloud';
+import { syncStatus } from '../lib/sync';
+import { useSyncExternalStore } from 'react';
+
+function SyncBadge() {
+  const st = useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
+  const label = st === 'syncing' ? 'Guardando…' : st === 'error' ? 'Sin conexión: se guardará luego' : st === 'ok' ? 'Al día' : 'Conectando…';
+  return <span className={`sync-badge ${st}`}>{label}</span>;
+}
 
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
@@ -92,6 +100,23 @@ export function SettingsView() {
         </Row>
         <Row title="Colores según la portada" desc="Las cabeceras y la pantalla Reproduciendo toman el color de la canción.">
           <Toggle label="Colores dinámicos" checked={s.dynamicColor} onChange={(v) => updateSettings({ dynamicColor: v })} />
+        </Row>
+        <Row title="Ver el vídeo" desc="Apagado se ve la portada de la canción en lugar del vídeo, y gasta menos batería.">
+          <Toggle label="Ver el vídeo" checked={!!s.showVideo} onChange={(v) => updateSettings({ showVideo: v })} />
+        </Row>
+        <Row title="Panel de la derecha" desc="Lo que enseña el panel Reproduciendo en el ordenador.">
+          <div className="seg">
+            {(
+              [
+                ['queue', 'A continuación'],
+                ['lyrics', 'Letra'],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} className={s.panelView === v ? 'on' : ''} onClick={() => updateSettings({ panelView: v })}>
+                {l}
+              </button>
+            ))}
+          </div>
         </Row>
         <Row title="Visualizador" desc={isDesktopApp ? 'Reacciona al sonido real de la canción.' : 'Barras que se mueven al ritmo de la canción.'}>
           <div className="seg">
@@ -184,6 +209,11 @@ export function SettingsView() {
 
       <section className="set-group">
         <h3>Tus datos</h3>
+        {account.status === 'in' && (
+          <Row title="Guardado en tu cuenta" desc="Favoritos, listas, historial, artistas, álbumes y ajustes se guardan en tu cuenta y son iguales en todos tus aparatos.">
+            <SyncBadge />
+          </Row>
+        )}
         <Row title="Copia de seguridad" desc="Pasa favoritos, listas y estadísticas a otro dispositivo.">
           <div className="btn-row">
             <button className="btn btn-outline btn-sm" onClick={download}>

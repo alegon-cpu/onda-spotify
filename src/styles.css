@@ -765,3 +765,74 @@ body { background: var(--bg); }
 @media (max-width: 599px) {
   .auth-two { grid-template-columns: 1fr; }
 }
+
+/* ---- Vídeo oculto: la portada ocupa el hueco y el reproductor queda en un rincón ---- */
+.video-dock.hidden-video { left: 0 !important; top: auto !important; bottom: 0; width: 2px !important; height: 2px !important; opacity: 0; pointer-events: none; box-shadow: none; transition: none; }
+.cover-slot { overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--np, var(--accent-dark)) 40%, #000); }
+.cover-slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.np-video.cover-slot { aspect-ratio: 1; width: auto; max-width: 100%; margin: 0 auto; height: clamp(220px, 40dvh, 420px); border-radius: 16px; }
+.np-stage.mini .np-video.cover-slot { height: 140px; }
+.side-video.cover-slot, .panel-video.cover-slot { aspect-ratio: 1; height: auto; }
+.side-video.cover-slot { max-height: 220px; }
+@media (min-width: 900px) {
+  .np-video.cover-slot { height: min(56dvh, 480px); }
+}
+
+/* ---- Volumen por encima del 100 % (app de PC) ---- */
+.volume input.boost { accent-color: #ffb347; }
+.volume input.boost::-webkit-slider-thumb { background: #ffb347; }
+
+/* ---- Letra ---- */
+.small-seg { flex: 1; width: fit-content; max-width: max-content; }
+.small-seg button { padding: 5px 11px; font-size: 12.5px; }
+.np-panel-lyrics { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 16px 0; gap: 8px; }
+.np-panel-lyrics .np-panel-title h3 { font-size: 17px; }
+.lyrics { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 30% 2px 45%; scrollbar-width: none; mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 80%, transparent); }
+.lyrics::-webkit-scrollbar { display: none; }
+.lyric { text-align: left; font-family: inherit; font-size: 21px; line-height: 1.3; font-weight: 750; letter-spacing: -.01em; color: rgb(255 255 255 / .38); padding: 5px 0; transition: color .25s, transform .25s; transform-origin: left center; }
+.lyric.past { color: rgb(255 255 255 / .62); }
+.lyric.now { color: #fff; transform: scale(1.03); }
+.lyric:hover { color: rgb(255 255 255 / .85); }
+.lyrics-note { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+.lyrics-plain { white-space: pre-line; font-size: 17px; line-height: 1.55; font-weight: 600; margin: 0; }
+.lyrics-credit { color: var(--muted); font-size: 11px; margin: 18px 0 0; opacity: .7; }
+.np-lyrics { max-height: 62dvh; min-height: 300px; padding-top: 18%; }
+.np-lyrics .lyric { font-size: 24px; }
+@media (prefers-reduced-motion: reduce) { .lyric { transition: none; } .lyric.now { transform: none; } }
+
+/* ---- Recomendadas (debajo de cada lista) ---- */
+.list-recs { margin-top: 28px; }
+.list-recs-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.list-recs-head h2 { margin: 0; font-size: 22px; }
+.list-recs-head p { margin: 2px 0 0; }
+.btn-add { padding: 5px 14px; font-size: 13px; }
+
+/* ---- Modo ligero: en el móvil y con poca batería, sin los efectos que más gastan ---- */
+:root.lite .ambient-blob { animation: none; }
+:root.lite .ambient-img { filter: blur(70px) saturate(1.3); }
+:root.lite .player { backdrop-filter: none; background: color-mix(in srgb, var(--np, var(--accent-dark)) 35%, rgb(20 17 38)); }
+:root.lite .tabs { backdrop-filter: none; background: rgb(12 10 26 / .97); }
+:root.lite .search-bar, :root.lite .toast, :root.lite .sheet, :root.lite .sheet-backdrop, :root.lite .content-top .round-btn { backdrop-filter: none; }
+:root.lite .sheet { background: rgb(30 27 54); }
+:root.lite .skeleton-card div, :root.lite .skeleton-card span { animation-duration: 2s; }
+.sync-badge { font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; background: rgb(255 255 255 / .08); color: var(--muted); white-space: nowrap; }
+.sync-badge.ok { color: #8fe3b0; background: rgb(80 200 130 / .14); }
+.sync-badge.error { color: #ffb38a; background: rgb(255 140 80 / .14); }
+
+/* ---- Pantalla Reproduciendo: luces que laten y cambian de color con la música ---- */
+.np-screen { --beat: 0; --hue: 0; isolation: isolate; }
+.np-aura { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; filter: hue-rotate(calc(var(--hue) * 1deg)); }
+.aura { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; opacity: calc(.18 + var(--beat) * .45); transform: translate(-50%, -50%) scale(calc(.85 + var(--beat) * .35)); will-change: transform, opacity; }
+.aura.a { left: 18%; top: 22%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 80%, transparent), transparent); }
+.aura.b { left: 85%; top: 70%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-2) 70%, transparent), transparent); }
+.aura.c { left: 55%; top: 110%; background: radial-gradient(closest-side, color-mix(in srgb, var(--np, var(--accent)) 90%, transparent), transparent); opacity: calc(.25 + var(--beat) * .5); }
+.np-screen .np-video.cover-slot { transform: scale(calc(1 + var(--beat) * .035)); box-shadow: 0 24px 70px rgb(0 0 0 / .55), 0 0 calc(30px + var(--beat) * 90px) color-mix(in srgb, var(--accent) calc(var(--beat) * 70%), transparent); transition: none; }
+.np-viz { margin-top: 10px; width: 100%; }
+.np-titles h2 { letter-spacing: -.01em; }
+:root.lite .np-aura { filter: none; }
+:root.calm .aura, :root.calm .np-screen .np-video.cover-slot { transform: translate(-50%, -50%); }
+:root.calm .np-screen .np-video.cover-slot { transform: none; }
+@media (min-width: 900px) {
+  .np-body { align-items: center; }
+  .np-titles h2 { font-size: 40px; }
+}

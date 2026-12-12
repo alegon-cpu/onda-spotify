@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { Player } from './usePlayer';
+import { position, type Player } from './usePlayer';
 
 /**
  * Audio silencioso en bucle. El navegador solo muestra la canción en la pantalla de
@@ -70,15 +70,24 @@ export function useMediaSession(player: Player, keepAlive: boolean) {
     ms.playbackState = t ? (playing ? 'playing' : 'paused') : 'none';
   }, [ms, t, playing]);
 
-  const pos = Math.floor(state.positionMs / 5000); // actualiza cada ~5 s
+  // Posición para la pantalla de bloqueo: cada ~5 s, sin redibujar la app.
   useEffect(() => {
     if (!ms?.setPositionState || !t || !state.durationMs) return;
-    try {
-      ms.setPositionState({ duration: state.durationMs / 1000, position: Math.min(state.positionMs, state.durationMs) / 1000, playbackRate: 1 });
-    } catch {
-      /* fuera de rango */
-    }
-  }, [ms, t, pos, state.durationMs]); // eslint-disable-line react-hooks/exhaustive-deps
+    let last = -1;
+    const push = () => {
+      const p = position.get();
+      const step = Math.floor(p / 5000);
+      if (step === last) return;
+      last = step;
+      try {
+        ms.setPositionState!({ duration: state.durationMs / 1000, position: Math.min(p, state.durationMs) / 1000, playbackRate: 1 });
+      } catch {
+        /* fuera de rango */
+      }
+    };
+    push();
+    return position.subscribe(push);
+  }, [ms, t, state.durationMs]);
 
   useEffect(() => {
     if (!keepAlive) return;

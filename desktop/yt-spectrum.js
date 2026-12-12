@@ -12,6 +12,15 @@
   var data = null;
   var hooked = typeof WeakSet === 'function' ? new WeakSet() : null;
   var timer = 0;
+  // Volumen por encima del 100 % (Onda lo manda con postMessage): 1 = normal, 1.5 = 150 %.
+  var boost = 1;
+  var syncs = [];
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data || e.data.onda !== 'boost') return;
+    var v = Number(e.data.value);
+    boost = isFinite(v) ? Math.min(1.5, Math.max(1, v)) : 1;
+    for (var i = 0; i < syncs.length; i++) syncs[i]();
+  });
 
   function hook(video) {
     if (!video || (hooked && hooked.has(video))) return;
@@ -28,12 +37,21 @@
         // Chrome no aplica el volumen del vídeo al sonido que pasa por Web Audio: se copia aquí.
         var gain = ctx.createGain();
         var sync = function () {
-          gain.gain.value = video.muted ? 0 : video.volume;
+          gain.gain.value = video.muted ? 0 : video.volume * boost;
         };
         sync();
+        syncs.push(sync);
         video.addEventListener('volumechange', sync);
         src.connect(gain);
-        gain.connect(ctx.destination);
+        // Limitador: al subir por encima del 100 % evita que el sonido se rompa (no cambia nada a volumen normal).
+        var limit = ctx.createDynamicsCompressor();
+        limit.threshold.value = -1;
+        limit.knee.value = 0;
+        limit.ratio.value = 20;
+        limit.attack.value = 0.002;
+        limit.release.value = 0.12;
+        gain.connect(limit);
+        limit.connect(ctx.destination);
         data = new Uint8Array(analyser.frequencyBinCount);
         if (hooked) hooked.add(video);
         start();

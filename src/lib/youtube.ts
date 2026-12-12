@@ -168,11 +168,65 @@ export function nextCandidate(t: Track, badId: string) {
   return list[0] || '';
 }
 
-/** Encuentra el mejor vídeo de YouTube para una canción del catálogo (~100 unidades de cupo). */
-export async function resolveTrack(t: Track): Promise<Track> {
-  const known = knownVideo(t);
-  if (known) return { ...t, id: known, thumb: t.thumb || `https://i.ytimg.com/vi/${known}/mqdefault.jpg` };
+interface Candidate {
+  id: string;
+  title: string;
+  channel: string;
+  /** null = no se sabe; -1 = no se deja insertar */
+  durationMs: number | null;
+}
 
+/** Ordena los vídeos encontrados según lo que se parecen a la canción buscada. */
+function rank(t: Track, items: Candidate[]) {
+  const wantT = norm(t.title);
+  const wantA = norm(t.artist);
+  const origHasBad = BAD.filter((b) => wantT.includes(b));
+  return items
+    .map((it, i) => {
+      const title = norm(decode(it.title));
+      const ch = norm(decode(it.channel));
+      let score = 10 - i; // el orden de YouTube cuenta
+      if (/ topic$/.test(ch)) score += 5;
+      if (ch && (ch.includes(wantA) || wantA.includes(ch.replace(/ ?vevo$/, '')))) score += 4;
+      if (title.includes(wantT)) score += 5;
+      if (title.includes(wantA)) score += 2;
+      if (/official|oficial|audio|lyric|letra/.test(title)) score += 1;
+      for (const b of BAD) if (title.includes(b) && !origHasBad.includes(b)) score -= 6;
+      const d = it.durationMs;
+      if (d === -1) score -= 20;
+      else if (d != null && d > 0) {
+        if (t.durationMs) {
+          const diff = Math.abs(d - t.durationMs);
+          if (diff < 4000) score += 6;
+          else if (diff < 15000) score += 3;
+          else if (diff > 45000) score -= 12;
+        } else if (d > 15 * 60 * 1000) score -= 8; // recopilatorios de una hora
+      }
+      return { id: it.id, score };
+    })
+    .sort((a, b) => b.score - a.score)
+    .filter((x) => x.score > -2)
+    .map((x) => x.id);
+}
+
+/** Búsqueda rápida y sin cupo, con la función /api/yt de Onda. */
+async function quickSearch(q: string): Promise<Candidate[]> {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(`/api/yt?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+    if (!r.ok) return [];
+    const j = (await r.json()) as { items?: Candidate[] };
+    return j.items ?? [];
+  } catch {
+    return [];
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/** Con la API oficial de YouTube (gasta ~100 unidades del cupo diario). Solo si falla la rápida. */
+async function officialSearch(t: Track): Promise<Candidate[]> {
   const r = await call<{ items: { id: { videoId: string }; snippet: { title: string; channelTitle: string } }[] }>('search', {
     part: 'snippet',
     type: 'video',
@@ -181,40 +235,25 @@ export async function resolveTrack(t: Track): Promise<Track> {
     maxResults: '10',
     q: `${t.artist} ${t.title}`,
   });
-  const wantT = norm(t.title);
-  const wantA = norm(t.artist);
-  const origHasBad = BAD.filter((b) => wantT.includes(b));
-  const scored = r.items.map((it, i) => {
-    const title = norm(decode(it.snippet.title));
-    const ch = norm(decode(it.snippet.channelTitle));
-    let score = 10 - i; // el orden de YouTube cuenta
-    if (/ topic$/.test(ch)) score += 5;
-    if (ch.includes(wantA) || wantA.includes(ch.replace(/ ?vevo$/, ''))) score += 4;
-    if (title.includes(wantT)) score += 5;
-    if (title.includes(wantA)) score += 2;
-    if (/official|oficial|audio|lyric|letra/.test(title)) score += 1;
-    for (const b of BAD) if (title.includes(b) && !origHasBad.includes(b)) score -= 6;
-    return { id: it.id.videoId, score };
-  });
-  // Comprobar duración (1 unidad de cupo): descarta entrevistas, vídeos de 1 hora, etc.
+  const items: Candidate[] = r.items.map((it) => ({ id: it.id.videoId, title: it.snippet.title, channel: it.snippet.channelTitle, durationMs: null }));
   if (t.durationMs) {
     try {
-      const info = new Map((await videosById(scored.map((x) => x.id))).map((v) => [v.id, v.durationMs]));
-      for (const x of scored) {
-        const d = info.get(x.id);
-        if (d == null) x.score -= 20; // no insertable
-        else {
-          const diff = Math.abs(d - t.durationMs);
-          if (diff < 4000) x.score += 6;
-          else if (diff < 15000) x.score += 3;
-          else if (diff > 45000) x.score -= 12;
-        }
-      }
+      const info = new Map((await videosById(items.map((x) => x.id))).map((v) => [v.id, v.durationMs]));
+      for (const x of items) x.durationMs = info.get(x.id) ?? -1;
     } catch {
       /* sin comprobación */
     }
   }
-  const ids = scored.sort((a, b) => b.score - a.score).filter((x) => x.score > -2).map((x) => x.id);
+  return items;
+}
+
+/** Encuentra el mejor vídeo de YouTube para una canción del catálogo. */
+export async function resolveTrack(t: Track): Promise<Track> {
+  const known = knownVideo(t);
+  if (known) return { ...t, id: known, thumb: t.thumb || `https://i.ytimg.com/vi/${known}/mqdefault.jpg` };
+
+  let ids = rank(t, await quickSearch(`${t.artist} ${t.title}`));
+  if (!ids.length) ids = rank(t, await officialSearch(t));
   if (!ids.length) throw new YtError(`No encuentro "${t.title}" en YouTube.`);
   const map = resolvedMap();
   map[trackKeyFor(t)] = ids;
@@ -261,3 +300,12 @@ export async function youtubePlaylist(listId: string, onProgress?: (n: number) =
   }
   return { name: info.items[0].snippet.title.replace(/^Album - /, ''), tracks };
 }
+
+/** Busca el vídeo por adelantado (al pasar el ratón por una canción), para que empiece al momento. */
+let warmTimer = 0;
+export function warmTrack(t: Track) {
+  window.clearTimeout(warmTimer);
+  if (knownVideo(t)) return;
+  warmTimer = window.setTimeout(() => void resolveTrack(t).catch(() => {}), 250);
+}
+export const coolTrack = () => window.clearTimeout(warmTimer);

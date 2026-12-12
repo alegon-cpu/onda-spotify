@@ -4,7 +4,9 @@ import { useRouter } from '../hooks/useRouter';
 import { dominantColor } from '../lib/color';
 import { catalog, bigPicture, type DzArtist } from '../lib/deezer';
 import { findArtistId } from '../lib/deezer';
-import { favoritesStore, library, settingsStore, useStore } from '../lib/store';
+import { favoritesStore, library, settingsStore, updateSettings, useStore } from '../lib/store';
+import { LyricsView } from './LyricsView';
+import { isMobile } from '../lib/device';
 import { art, trackKey, type Track } from '../lib/types';
 import { fmtNum } from '../lib/format';
 import { ChevronDownIcon, HeartIcon, HeartOutlineIcon, MoreIcon, RadioIcon } from './Icons';
@@ -12,6 +14,8 @@ import { Seek, Transport } from './PlayerBar';
 import { VideoSlot } from './VideoDock';
 import { Visualizer, Eq } from './Visualizer';
 import { TrackMenu } from './TrackRow';
+import { Art } from './Art';
+import { knownArt } from '../lib/artwork';
 
 function useTrackColor(t: Track | null) {
   const [c, setC] = useState('#2a1f4a');
@@ -19,7 +23,7 @@ function useTrackColor(t: Track | null) {
   useEffect(() => {
     if (!t || !dynamicColor) return;
     let alive = true;
-    void dominantColor(art(t), t.artist).then((x) => alive && setC(x));
+    void dominantColor(knownArt(t), t.artist).then((x) => alive && setC(x));
     return () => {
       alive = false;
     };
@@ -55,7 +59,7 @@ export function QueueList({ onPick }: { onPick?: () => void }) {
         <>
           <h4>Sonando</h4>
           <div className="q-row active">
-            <img src={art(cur)} alt="" />
+            <Art t={cur} eager />
             <div className="row-text">
               <span className="row-title">{cur.title}</span>
               <span className="row-artist">{cur.artist}</span>
@@ -77,7 +81,7 @@ export function QueueList({ onPick }: { onPick?: () => void }) {
             onPick?.();
           }}
         >
-          <img src={art(t)} alt="" loading="lazy" />
+          <Art t={t} />
           <div className="row-text">
             <span className="row-title">{t.title}</span>
             <span className="row-artist">{t.artist}</span>
@@ -115,25 +119,44 @@ export function NowPlayingPanel({ onClose }: { onClose: () => void }) {
   const t = state.current;
   const color = useTrackColor(t);
   const artist = useArtist(t);
+  const { panelView } = useStore(settingsStore);
   if (!t) return null;
+  const lyrics = panelView === 'lyrics';
   return (
-    <aside className="np-panel" style={{ ['--np' as string]: color }}>
+    <aside className={`np-panel ${lyrics ? 'with-lyrics' : ''}`} style={{ ['--np' as string]: color }}>
       <header>
-        <strong className="ellipsis">{state.source || 'Reproduciendo'}</strong>
+        <div className="seg small-seg" role="tablist" aria-label="Qué ver en el panel">
+          <button role="tab" aria-selected={!lyrics} className={!lyrics ? 'on' : ''} onClick={() => updateSettings({ panelView: 'queue' })}>
+            A continuación
+          </button>
+          <button role="tab" aria-selected={lyrics} className={lyrics ? 'on' : ''} onClick={() => updateSettings({ panelView: 'lyrics' })}>
+            Letra
+          </button>
+        </div>
         <button className="icon-btn sm" onClick={onClose} aria-label="Cerrar panel">
           ✕
         </button>
       </header>
-      <div className="np-panel-scroll">
-        <VideoSlot className="panel-video" />
-        <Visualizer bars={32} height={40} className="panel-viz" />
-        <div className="np-panel-title">
-          <h3>{t.title}</h3>
-          <p className="muted">{t.artist}</p>
+      {lyrics ? (
+        <div className="np-panel-lyrics">
+          <div className="np-panel-title row-title-small">
+            <h3>{t.title}</h3>
+            <p className="muted">{t.artist}</p>
+          </div>
+          <LyricsView />
         </div>
-        {artist && <ArtistBlurb a={artist} />}
-        <QueueList />
-      </div>
+      ) : (
+        <div className="np-panel-scroll">
+          <VideoSlot className="panel-video" />
+          <Visualizer bars={32} height={40} className="panel-viz" />
+          <div className="np-panel-title">
+            <h3>{t.title}</h3>
+            <p className="muted">{t.artist}</p>
+          </div>
+          {artist && <ArtistBlurb a={artist} />}
+          <QueueList />
+        </div>
+      )}
     </aside>
   );
 }
@@ -146,7 +169,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
   const artist = useArtist(t);
   const favs = useStore(favoritesStore);
   const { go } = useRouter();
-  const [tab, setTab] = useState<'np' | 'queue' | 'about'>('np');
+  const [tab, setTab] = useState<'np' | 'lyrics' | 'queue' | 'about'>('np');
   const [menu, setMenu] = useState(false);
 
   useEffect(() => {
@@ -160,7 +183,12 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="np-screen" style={{ ['--np' as string]: color }} role="dialog" aria-label="Reproduciendo">
-      <div className="np-bg" style={{ backgroundImage: `url(${art(t)})` }} />
+      <div className="np-bg" style={{ backgroundImage: `url(${knownArt(t)})` }} />
+      <div className="np-aura" aria-hidden="true">
+        <span className="aura a" />
+        <span className="aura b" />
+        <span className="aura c" />
+      </div>
       <header className="np-head">
         <button className="icon-btn" onClick={onClose} aria-label="Cerrar">
           <ChevronDownIcon size={28} />
@@ -178,6 +206,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
         {(
           [
             ['np', 'Canción'],
+            ['lyrics', 'Letra'],
             ['queue', 'A continuación'],
             ['about', 'Artista'],
           ] as const
@@ -196,7 +225,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
 
         {tab === 'np' && (
           <>
-            <Visualizer bars={56} height={72} className="np-viz" />
+            <Visualizer bars={isMobile ? 40 : 64} height={isMobile ? 120 : 170} hero className="np-viz" />
             <div className="np-meta">
               <div className="np-titles">
                 <h2>{t.title}</h2>
@@ -235,6 +264,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
             </div>
           </>
         )}
+        {tab === 'lyrics' && <LyricsView className="np-lyrics" />}
         {tab === 'queue' && <QueueList />}
         {tab === 'about' && (artist ? <ArtistBlurb a={artist} /> : <p className="muted">Sin información del artista.</p>)}
       </div>

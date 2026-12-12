@@ -8,6 +8,7 @@ import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { buildMix } from '../lib/recs';
 import { PauseIcon, PlayIcon } from './Icons';
 import { Eq } from './Visualizer';
+import { Art } from './Art';
 
 export function Shelf({ title, subtitle, children, action }: { title: string; subtitle?: string; children: ReactNode; action?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -61,7 +62,7 @@ export function TrackCard({ t, list, index, source = '' }: { t: Track; list: Tra
   return (
     <div className="card" onClick={() => (isCur ? controls.togglePlay() : controls.playList(list, index, source))}>
       <div className="card-art">
-        <img src={art(t)} alt="" loading="lazy" />
+        <Art t={t} />
         <PlayFab playing={isCur && state.isPlaying} onClick={() => (isCur ? controls.togglePlay() : controls.playList(list, index, source))} />
         {isCur && <span className="card-eq"><Eq playing={state.isPlaying} /></span>}
       </div>

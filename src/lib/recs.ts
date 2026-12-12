@@ -1,6 +1,6 @@
 // Recomendaciones personalizadas a partir de lo que escuchas (historial + favoritos).
 import { catalog, findArtistId, fromDz, bigPicture, type DzAlbum, type DzArtist } from './deezer';
-import { favoritesStore, playsStore } from './store';
+import { favoritesStore, playlistsStore, playsStore } from './store';
 import type { Track } from './types';
 
 export interface Mix {
@@ -61,6 +61,20 @@ export function topSeeds(limit = 5): Seed[] {
     s.id ??= f.artistId;
     m.set(k, s);
   }
+  // Tus listas también cuentan (sobre todo si las has importado y aún no hay historial)
+  const fromLists = new Map<string, number>();
+  for (const p of playlistsStore.get())
+    for (const t of p.tracks) {
+      const k = norm(t.artist);
+      if (!k) continue;
+      const used = fromLists.get(k) ?? 0;
+      if (used >= 8) continue;
+      fromLists.set(k, used + 1);
+      const s = m.get(k) ?? { name: t.artist, id: t.artistId, weight: 0 };
+      s.weight += 0.6;
+      s.id ??= t.artistId;
+      m.set(k, s);
+    }
   return [...m.values()].filter((s) => s.name).sort((a, b) => b.weight - a.weight).slice(0, limit);
 }
 
@@ -71,7 +85,7 @@ function heard() {
     keys.add(norm(`${p.artist}|${p.title}`));
     artists.add(norm(p.artist));
   }
-  for (const f of favoritesStore.get()) {
+  for (const f of [...favoritesStore.get(), ...playlistsStore.get().flatMap((p) => p.tracks)]) {
     keys.add(norm(`${f.artist}|${f.title}`));
     artists.add(norm(f.artist));
   }
@@ -96,7 +110,7 @@ async function withIds(seeds: Seed[]) {
   return Promise.all(seeds.map(async (s) => ({ ...s, id: s.id ?? (await findArtistId(s.name)) })));
 }
 
-const HOME_KEY = 'onda.home';
+const HOME_KEY = 'onda.home2';
 const HOME_TTL = 6 * 3600 * 1000;
 
 export function cachedHome(): Shelf[] | null {
@@ -146,6 +160,21 @@ export async function buildHome(force = false): Promise<Shelf[]> {
     const tops = await Promise.all(rel0.map((a) => catalog.artistTop(a.id, 3).catch(() => [])));
     const because = shuffle(tops.flat().map((t) => fromDz(t)).filter((t) => !keys.has(norm(`${t.artist}|${t.title}`))), first.name).slice(0, 16);
     if (because.length) shelves.push({ id: 'because', title: `Porque escuchas ${first.name}`, kind: 'tracks', items: because });
+
+    // Porque escuchas (segundo artista)
+    if (seeds[1]) {
+      const rel1 = related[1].filter((a) => !artists.has(norm(a.name)) && !rel0.some((x) => x.id === a.id)).slice(0, 6);
+      const tops1 = await Promise.all(rel1.map((a) => catalog.artistTop(a.id, 3).catch(() => [])));
+      const because1 = shuffle(tops1.flat().map((t) => fromDz(t)).filter((t) => !keys.has(norm(`${t.artist}|${t.title}`))), seeds[1].name).slice(0, 16);
+      if (because1.length) shelves.push({ id: 'because2', title: `Porque escuchas ${seeds[1].name}`, kind: 'tracks', items: because1 });
+    }
+
+    // Basado en tus listas (las dos más grandes)
+    const bigLists = [...playlistsStore.get()].filter((p) => p.tracks.length >= 5).sort((a, b) => b.tracks.length - a.tracks.length).slice(0, 2);
+    for (const pl of bigLists) {
+      const recs = await recommendForList(pl.tracks, pl.id).catch(() => []);
+      if (recs.length) shelves.push({ id: `list:${pl.id}`, title: `Basado en «${pl.name}»`, subtitle: 'Canciones nuevas que pegan con tu lista', kind: 'tracks', items: recs.slice(0, 16) });
+    }
 
     // Artistas que te pueden gustar
     const score = new Map<number, { a: DzArtist; n: number }>();
@@ -227,4 +256,39 @@ export async function radioFor(t: Track): Promise<Track[]> {
   if (!id) return [];
   const list = await buildMix(`artist:${id}`);
   return list.filter((x) => norm(x.title) !== norm(t.title));
+}
+
+/**
+ * Canciones recomendadas para una lista (como las "Recomendadas" de Spotify): artistas parecidos
+ * a los de la lista y alguna más de sus propios artistas, sin repetir lo que ya tiene.
+ * `round` cambia la selección al pulsar "Actualizar".
+ */
+export async function recommendForList(tracks: Track[], seed: string, round = 0): Promise<Track[]> {
+  if (!tracks.length) return [];
+  const inList = new Set(tracks.map((t) => norm(`${t.artist}|${t.title}`)));
+  const count = new Map<string, { name: string; id?: number; n: number }>();
+  for (const t of tracks) {
+    const k = norm(t.artist);
+    if (!k) continue;
+    const e = count.get(k) ?? { name: t.artist, id: t.artistId, n: 0 };
+    e.n++;
+    e.id ??= t.artistId;
+    count.set(k, e);
+  }
+  const top = shuffle([...count.values()].sort((a, b) => b.n - a.n).slice(0, 8), `${seed}${round}`).slice(0, 4);
+  const withId = (await Promise.all(top.map(async (a) => ({ ...a, id: a.id ?? (await findArtistId(a.name)) })))).filter((a) => a.id);
+  const related = (await Promise.all(withId.map((a) => catalog.related(a.id!, 8).catch(() => [] as DzArtist[])))).flat();
+  const fresh = shuffle([...new Map(related.filter((a) => !count.has(norm(a.name))).map((a) => [a.id, a])).values()], `${seed}r${round}`).slice(0, 8);
+  const [relTops, ownTops] = await Promise.all([
+    Promise.all(fresh.map((a) => catalog.artistTop(a.id, 3).catch(() => []))),
+    Promise.all(withId.slice(0, 2).map((a) => catalog.artistTop(a.id!, 8).catch(() => []))),
+  ]);
+  const pool = [...relTops.flatMap((l) => shuffle(l, `${seed}${round}`).slice(0, 2)), ...ownTops.flatMap((l) => shuffle(l, `${seed}o${round}`).slice(0, 2))].map((t) => fromDz(t));
+  const seen = new Set<string>();
+  return shuffle(pool, `${seed}p${round}`).filter((t) => {
+    const k = norm(`${t.artist}|${t.title}`);
+    if (inList.has(k) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).slice(0, 20);
 }

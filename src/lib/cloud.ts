@@ -5,6 +5,7 @@
 //   users/{uid}                  perfil público: nombre, @usuario, foto, bio, lo que suena ahora
 //   users/{uid}/following/{uid2} a quién sigue (tus amigos)
 //   usernames/{usuario}          { uid } para que cada @usuario sea único y se pueda buscar
+//   users/{uid}/library/...      tu biblioteca y ajustes (privado, ver sync.ts)
 import { useSyncExternalStore } from 'react';
 import type { Auth, User } from 'firebase/auth';
 import type { Firestore, Unsubscribe } from 'firebase/firestore';
@@ -96,7 +97,11 @@ async function boot() {
   m.auth.onAuthStateChanged(auth, (u: User | null) => {
     profileUnsub?.();
     profileUnsub = null;
-    if (!u) return setAccount({ status: 'out', user: null, profile: null });
+    if (!u) {
+      void import('./sync').then((s) => s.stopSync());
+      return setAccount({ status: 'out', user: null, profile: null });
+    }
+    void import('./sync').then((s) => s.startSync(db, m.fs, u.uid));
     setAccount({ status: 'in', user: { uid: u.uid, email: u.email ?? '', verified: u.emailVerified }, profile: account.profile?.uid === u.uid ? account.profile : null });
     profileUnsub = m.fs.onSnapshot(m.fs.doc(db, 'users', u.uid), (snap) => {
       setAccount({ profile: snap.exists() ? toProfile(u.uid, snap.data()) : null });
@@ -227,6 +232,9 @@ export async function deleteAccount() {
   if (!uid) return;
   const username = account.profile?.username;
   await run(async ({ auth, db, m }) => {
+    const sync = await import('./sync');
+    sync.stopSync();
+    await sync.deleteRemoteLibrary(db, m.fs, uid);
     const following = await m.fs.getDocs(m.fs.collection(db, 'users', uid, 'following'));
     await Promise.all(following.docs.map((d) => m.fs.deleteDoc(d.ref)));
     if (username) await m.fs.deleteDoc(m.fs.doc(db, 'usernames', username));

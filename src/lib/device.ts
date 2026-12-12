@@ -27,6 +27,7 @@ export const isDesktopApp = isNativeApp && /Electron\//.test(ua);
 
 /** Puente con la app de PC (lo expone su preload). */
 export interface OndaDesktop {
+  onHidden?: (cb: (hidden: boolean) => void) => void;
   discord: boolean;
   setActivity(a: { playing: boolean; title: string; artist: string; album?: string; cover?: string; positionMs: number; durationMs: number; url?: string } | null): void;
 }

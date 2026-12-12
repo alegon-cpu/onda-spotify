@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { usePlayer } from './hooks/usePlayer';
+import { position, usePlayer } from './hooks/usePlayer';
 import { useMediaSession } from './hooks/useMediaSession';
 import { RouterContext, useRouterState, type Tab } from './hooks/useRouter';
 import { PlayerContext } from './hooks/usePlayerContext';
 import { library, playlistsStore, favoritesStore, savedArtistsStore, settingsStore, useStore } from './lib/store';
 import { desktop, isDesktopApp, isMobile } from './lib/device';
 import { Ambient } from './components/Ambient';
-import { art } from './lib/types';
+import { art, NO_ART } from './lib/types';
 import { accentOf } from './lib/theme';
 import { PlayerBar } from './components/PlayerBar';
 import { NowPlayingPanel, NowPlayingScreen } from './components/NowPlaying';
@@ -26,6 +26,8 @@ import { LikedView, MixView, PlaylistView } from './views/CollectionViews';
 import { FriendsView } from './views/FriendsView';
 import { shareNowPlaying, useAccount } from './lib/cloud';
 import { Avatar } from './components/Account';
+import { Art } from './components/Art';
+import { knownArt } from './lib/artwork';
 
 const TABS: { id: Tab; label: string; icon: typeof SearchIcon; active?: typeof SearchIcon }[] = [
   { id: 'home', label: 'Inicio', icon: HomeIcon, active: HomeFillIcon },
@@ -67,21 +69,44 @@ export default function App() {
 
   // Discord Rich Presence (solo app de PC)
   const discordOn = !!desktop?.discord && settings.discord !== false;
-  const pos = player.state.positionMs;
   useEffect(() => {
     if (!desktop) return;
     if (!discordOn || !current) return desktop.setActivity(null);
-    desktop.setActivity({
-      playing: player.state.isPlaying,
-      title: current.title,
-      artist: current.artist,
-      album: current.album,
-      cover: current.cover || current.thumb || '',
-      positionMs: pos,
-      durationMs: player.state.durationMs || current.durationMs,
-      url: current.id ? `https://www.youtube.com/watch?v=${current.id}` : undefined,
-    });
-  }, [discordOn, current, player.state.isPlaying, player.state.durationMs, pos]);
+    const send = () =>
+      desktop!.setActivity({
+        playing: player.state.isPlaying,
+        title: current.title,
+        artist: current.artist,
+        album: current.album,
+        cover: knownArt(current) === NO_ART ? '' : knownArt(current),
+        positionMs: position.get(),
+        durationMs: player.state.durationMs || current.durationMs,
+        url: current.id ? `https://www.youtube.com/watch?v=${current.id}` : undefined,
+      });
+    send();
+    // la app de PC solo reenvía a Discord si hay un salto en la canción
+    return position.subscribe(send);
+  }, [discordOn, current, player.state.isPlaying, player.state.durationMs]);
+
+  // Ahorro: con poca batería (y sin cargar) se quitan los efectos más pesados
+  const [lowBattery, setLowBattery] = useState(false);
+  useEffect(() => {
+    type Battery = EventTarget & { level: number; charging: boolean };
+    const nav = navigator as Navigator & { getBattery?: () => Promise<Battery> };
+    if (!nav.getBattery) return;
+    let bat: Battery | null = null;
+    const check = () => bat && setLowBattery(!bat.charging && bat.level <= 0.3);
+    void nav.getBattery().then((b) => {
+      bat = b;
+      check();
+      b.addEventListener('levelchange', check);
+      b.addEventListener('chargingchange', check);
+    }).catch(() => {});
+    return () => {
+      bat?.removeEventListener('levelchange', check);
+      bat?.removeEventListener('chargingchange', check);
+    };
+  }, []);
 
   // Tema
   useEffect(() => {
@@ -91,8 +116,9 @@ export default function App() {
     r.style.setProperty('--accent-2', b);
     r.classList.toggle('compact', settings.compact);
     r.classList.toggle('calm', settings.reduceMotion);
+    r.classList.toggle('lite', isMobile || lowBattery);
     r.classList.toggle('desktop-app', isDesktopApp);
-  }, [settings.accent, settings.compact, settings.reduceMotion]);
+  }, [settings.accent, settings.compact, settings.reduceMotion, lowBattery]);
 
   // En el móvil, al empezar algo nuevo se abre la pantalla Reproduciendo (como las apps de música)
   const playList = player.controls.playList;
@@ -209,7 +235,7 @@ export default function App() {
                 </button>
                 {lists.map((p) => (
                   <button key={p.id} className={`side-item ${route.name === 'playlist' && route.id === p.id ? 'on' : ''}`} onClick={() => go({ name: 'playlist', id: p.id })}>
-                    {p.tracks[0] ? <img className="side-art" src={art(p.tracks[0])} alt="" /> : <span className="side-art placeholder">♪</span>}
+                    {p.tracks[0] ? <Art t={p.tracks[0]} className="side-art" /> : <span className="side-art placeholder">♪</span>}
                     <span className="side-text">
                       <span>{p.name}</span>
                       <small>Lista · {p.tracks.length}</small>
@@ -262,7 +288,7 @@ export default function App() {
 
           {showPanel && <NowPlayingPanel onClose={togglePanel} />}
 
-          {current && !full && (
+          {current && !full && settings.showVideo && (
             <div className="mobile-video">
               <VideoSlot />
             </div>

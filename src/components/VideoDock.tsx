@@ -1,16 +1,39 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { settingsStore, useStore } from '../lib/store';
+import { usePlayerCtx } from '../hooks/usePlayerContext';
+import { Art } from './Art';
 
 /**
  * El reproductor de YouTube vive en UN solo contenedor fijo (moverlo en el DOM lo reiniciaría).
  * Cada <VideoSlot> marca un hueco en pantalla; el contenedor se coloca encima del último hueco
- * visible. Si no hay ninguno, flota en una esquina (YouTube exige que el vídeo esté visible).
+ * visible. Si no hay ninguno, flota en una esquina.
+ *
+ * Con "Ver el vídeo" apagado (lo normal) los huecos enseñan la portada y el reproductor se queda
+ * en un rincón de 2 px: se oye igual y gasta mucha menos batería que pintando el vídeo.
  */
 type Listener = () => void;
 const slots: HTMLElement[] = [];
 const listeners = new Set<Listener>();
 const notify = () => listeners.forEach((l) => l());
 
+/** Hueco del vídeo: enseña el vídeo o, si está oculto, la portada de la canción. */
 export function VideoSlot({ className = '' }: { className?: string }) {
+  const { showVideo } = useStore(settingsStore);
+  return showVideo ? <RealSlot className={className} /> : <CoverSlot className={className} />;
+}
+
+function CoverSlot({ className }: { className: string }) {
+  const { state } = usePlayerCtx();
+  const t = state.current;
+  if (!t) return null;
+  return (
+    <div className={`video-slot cover-slot ${className}`}>
+      <Art t={t} big alt={`Portada de ${t.title}`} />
+    </div>
+  );
+}
+
+function RealSlot({ className }: { className: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -30,8 +53,10 @@ export function VideoSlot({ className = '' }: { className?: string }) {
 export function VideoDock({ active, hostId }: { active: boolean; hostId: string }) {
   const [rect, setRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const raf = useRef(0);
+  const { showVideo } = useStore(settingsStore);
 
   useEffect(() => {
+    if (!showVideo) return setRect(null);
     const update = () => {
       cancelAnimationFrame(raf.current);
       raf.current = requestAnimationFrame(() => {
@@ -52,11 +77,12 @@ export function VideoDock({ active, hostId }: { active: boolean; hostId: string 
       window.removeEventListener('scroll', update, true);
       window.clearInterval(iv);
     };
-  }, []);
+  }, [showVideo]);
 
   const style = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined;
+  const where = !showVideo ? 'hidden-video' : rect ? 'slotted' : 'floating';
   return (
-    <div className={`video-dock ${active ? '' : 'idle'} ${rect ? 'slotted' : 'floating'}`} style={style}>
+    <div className={`video-dock ${active ? '' : 'idle'} ${where}`} style={style} aria-hidden={!showVideo}>
       <div id={hostId} />
     </div>
   );

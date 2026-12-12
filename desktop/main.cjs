@@ -75,6 +75,14 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win.show());
+  // Avisar a Onda cuando la ventana no se ve, para que no gaste dibujando (la música sigue sonando)
+  const tellHidden = (hidden) => () => {
+    if (!win.isDestroyed()) win.webContents.send('onda:hidden', hidden);
+  };
+  win.on('minimize', tellHidden(true));
+  win.on('hide', tellHidden(true));
+  win.on('restore', tellHidden(false));
+  win.on('show', tellHidden(false));
 
   // Enlaces externos: al navegador del sistema.
   win.webContents.setWindowOpenHandler(({ url }) => {

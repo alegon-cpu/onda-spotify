@@ -9,5 +9,10 @@ if (/(^|\.)(youtube\.com|youtube-nocookie\.com)$/.test(location.hostname)) {
   contextBridge.exposeInMainWorld('ondaDesktop', {
     discord: ipcRenderer.sendSync('onda:discord-enabled'),
     setActivity: (a) => ipcRenderer.send('onda:activity', a),
+    // Ventana minimizada u oculta: Onda deja de dibujar animaciones (la música sigue)
+    onHidden: (cb) => {
+      if (typeof cb !== 'function') return;
+      ipcRenderer.on('onda:hidden', (_e, hidden) => cb(!!hidden));
+    },
   });
 }

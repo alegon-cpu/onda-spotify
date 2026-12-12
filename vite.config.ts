@@ -6,17 +6,19 @@ import pkg from './package.json' with { type: 'json' };
 // Servicios externos que NUNCA deben pasar por la caché del service worker.
 const EXTERNAL = /^https:\/\/([\w-]+\.)*(googleapis\.com|youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com|deezer\.com|dzcdn\.net)\//;
 
-// En local, /api/spotify funciona igual que la función de Vercel.
+// En local, las funciones de /api funcionan igual que en Vercel.
 const devApi = (): Plugin => ({
   name: 'onda-dev-api',
   configureServer(server) {
-    server.middlewares.use('/api/spotify', async (req, res) => {
-      const mod = await server.ssrLoadModule('/api/spotify.ts');
-      const r: Response = await mod.GET(new Request('http://localhost' + ((req as { originalUrl?: string }).originalUrl ?? req.url)));
-      res.statusCode = r.status;
-      res.setHeader('content-type', 'application/json');
-      res.end(await r.text());
-    });
+    for (const name of ['spotify', 'yt']) {
+      server.middlewares.use(`/api/${name}`, async (req, res) => {
+        const mod = await server.ssrLoadModule(`/api/${name}.ts`);
+        const r: Response = await mod.GET(new Request('http://localhost' + ((req as { originalUrl?: string }).originalUrl ?? req.url)));
+        res.statusCode = r.status;
+        res.setHeader('content-type', 'application/json');
+        res.end(await r.text());
+      });
+    }
   },
 });
 

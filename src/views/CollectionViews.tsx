@@ -1,6 +1,8 @@
 // Páginas de listas: mixes, favoritos y listas propias.
 import { useEffect, useState } from 'react';
-import { buildMix, cachedHome, hueOf } from '../lib/recs';
+import { buildMix, cachedHome, hueOf, recommendForList } from '../lib/recs';
+import { Art } from '../components/Art';
+import type { Playlist } from '../lib/types';
 import { favoritesStore, library, playlistsStore, useStore } from '../lib/store';
 import { art, trackKey, type Track } from '../lib/types';
 import { Hero, Loading } from '../components/Hero';
@@ -142,6 +144,70 @@ export function PlaylistView({ id }: { id: string }) {
       <section className="block">
         <TrackRows tracks={p.tracks} numbered source={p.name} onRemove={(t) => library.removeFromPlaylist(p.id, trackKey(t))} />
       </section>
+      <ListRecs p={p} />
     </div>
+  );
+}
+
+/** "Recomendadas": canciones que pegan con la lista, para añadirlas con un toque. */
+function ListRecs({ p }: { p: Playlist }) {
+  const { controls } = usePlayerCtx();
+  const [round, setRound] = useState(0);
+  const [recs, setRecs] = useState<Track[] | null>(null);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const base = p.tracks.length ? `${p.id}:${Math.floor(p.tracks.length / 10)}` : '';
+
+  useEffect(() => {
+    if (!base) return;
+    let alive = true;
+    setRecs(null);
+    recommendForList(p.tracks, p.id, round)
+      .then((r) => alive && setRecs(r))
+      .catch(() => alive && setRecs([]));
+    return () => {
+      alive = false;
+    };
+  }, [base, round]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!base) return null;
+  const shown = (recs ?? []).filter((t) => !added.has(trackKey(t))).slice(0, 10);
+  const source = `Recomendadas para ${p.name}`;
+  return (
+    <section className="block list-recs">
+      <div className="list-recs-head">
+        <div>
+          <h2>Recomendadas</h2>
+          <p className="muted small">Según lo que hay en esta lista</p>
+        </div>
+        <button className="btn btn-outline" onClick={() => setRound((r) => r + 1)} disabled={!recs}>
+          Actualizar
+        </button>
+      </div>
+      {!recs && <Loading label="Buscando canciones que peguen…" />}
+      {recs && !shown.length && <p className="muted small">No hay más recomendaciones ahora mismo. Prueba con Actualizar.</p>}
+      <ol className="rows">
+        {shown.map((t, i) => (
+          <li key={trackKey(t)} className="row" onClick={() => controls.playList(shown, i, source)}>
+            <span className="row-n" />
+            <Art t={t} className="row-art" />
+            <span className="row-text">
+              <span className="row-title">{t.title}</span>
+              <span className="row-artist">{t.artist}</span>
+            </span>
+            <span className="row-album">{t.album}</span>
+            <button
+              className="btn btn-outline btn-add"
+              onClick={(e) => {
+                e.stopPropagation();
+                library.addToPlaylist(p.id, t);
+                setAdded((s) => new Set(s).add(trackKey(t)));
+              }}
+            >
+              Añadir
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

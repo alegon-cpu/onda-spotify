@@ -6,6 +6,8 @@ import { useRouter } from '../hooks/useRouter';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { HeartIcon, HeartOutlineIcon, MoreIcon } from './Icons';
 import { Eq } from './Visualizer';
+import { Art } from './Art';
+import { coolTrack, warmTrack } from '../lib/youtube';
 
 interface Props {
   tracks: Track[];
@@ -43,9 +45,11 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
                 e.preventDefault();
                 setMenu({ t, i });
               }}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && warmTrack(t)}
+              onPointerLeave={coolTrack}
             >
               <span className="row-n">{isCur ? <Eq playing={state.isPlaying && !state.loading} /> : numbered ? i + 1 : null}</span>
-              {!hideArt && <img className="row-art" src={art(t)} alt="" loading="lazy" />}
+              {!hideArt && <Art t={t} className="row-art" />}
               <span className="row-text">
                 <span className="row-title">{t.title}</span>
                 <span
@@ -124,7 +128,7 @@ export function TrackMenu({ t, onClose, onRemove, removeLabel = 'Quitar de esta 
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Opciones de la canción">
         <div className="sheet-track">
-          <img src={art(t)} alt="" />
+          <Art t={t} eager />
           <div className="row-text">
             <span className="row-title">{t.title}</span>
             <span className="row-artist">{t.artist}</span>

@@ -1,19 +1,42 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { library, settingsStore } from '../lib/store';
 import { nextCandidate, resolveTrack } from '../lib/youtube';
 import { radioFor } from '../lib/recs';
 import { catalog } from '../lib/deezer';
-import type { Track } from '../lib/types';
+import { trackKey, type Track } from '../lib/types';
+import { isDesktopApp } from '../lib/device';
+import { appHidden } from '../lib/visibility';
 import { loadYouTubeApi, YT_STATE, type YTPlayer } from '../lib/ytPlayer';
 
 const COUNT_AFTER_MS = 30_000; // una escucha cuenta a partir de 30 s
+/** En la app de PC el volumen puede pasar del 100 % (se amplifica dentro del reproductor). */
+export const MAX_VOLUME = isDesktopApp ? 150 : 100;
+
+/**
+ * Posición de la canción. Va aparte del resto del estado para que, mientras suena, solo se
+ * vuelvan a dibujar la barra de tiempo y la letra (y no toda la app dos veces por segundo).
+ */
+let posMs = 0;
+const posListeners = new Set<() => void>();
+export const position = {
+  get: () => posMs,
+  set(v: number) {
+    if (v === posMs) return;
+    posMs = v;
+    posListeners.forEach((l) => l());
+  },
+  subscribe(l: () => void) {
+    posListeners.add(l);
+    return () => void posListeners.delete(l);
+  },
+};
+export const usePosition = () => useSyncExternalStore(position.subscribe, position.get);
 
 export interface PlayerState {
   queue: Track[];
   index: number;
   current: Track | null;
   isPlaying: boolean;
-  positionMs: number;
   durationMs: number;
   volume: number;
   shuffle: boolean;
@@ -40,19 +63,50 @@ export function usePlayer(hostId: string) {
   const [queue, setQueue] = useState<Track[]>([]);
   const [index, setIndex] = useState(-1);
   const [isPlaying, setPlaying] = useState(false);
-  const [positionMs, setPos] = useState(0);
   const [durationMs, setDur] = useState(0);
-  const [volume, setVol] = useState(() => Number(localStorage.getItem('onda.volume') ?? 80));
-  const [shuffle, setShuffle] = useState(false);
+  const [volume, setVol] = useState(() => Math.min(MAX_VOLUME, Number(localStorage.getItem('onda.volume') ?? 80)));
+  const [shuffle, setShuffle] = useState(() => localStorage.getItem('onda.shuffle') === '1');
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [bpm, setBpm] = useState(110);
-  const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('off');
+  const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>(() => {
+    const r = localStorage.getItem('onda.repeat');
+    return r === 'all' || r === 'one' ? r : 'off';
+  });
+  useEffect(() => localStorage.setItem('onda.shuffle', shuffle ? '1' : '0'), [shuffle]);
+  useEffect(() => localStorage.setItem('onda.repeat', repeat), [repeat]);
   const [source, setSource] = useState('');
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
   const goSeq = useRef(0);
+  /** App de PC: le dice al reproductor cuánto amplificar por encima del 100 %. */
+  const sendBoost = useCallback(
+    (v: number) => {
+      if (!isDesktopApp) return;
+      const f = document.getElementById(hostId) as HTMLIFrameElement | null;
+      f?.contentWindow?.postMessage({ onda: 'boost', value: Math.max(1, v / 100) }, '*');
+    },
+    [hostId],
+  );
+  const volRef = useRef(volume);
+  volRef.current = volume;
+
+  /** Busca por adelantado el vídeo de las siguientes canciones, para que empiecen al momento. */
+  const prefetch = useCallback((q: Track[], i: number) => {
+    for (const k of [i + 1, i + 2]) {
+      const t = q[k];
+      if (!t || t.id) continue;
+      const key = trackKey(t);
+      resolveTrack(t)
+        .then((r) => {
+          const fix = (list: Track[]) => list.map((x) => (!x.id && trackKey(x) === key ? r : x));
+          s.current.queue = fix(s.current.queue);
+          setQueue(fix);
+        })
+        .catch(() => {});
+    }
+  }, []);
 
   const current = index >= 0 ? (queue[index] ?? null) : null;
   const s = useRef({ queue, index, current });
@@ -77,7 +131,7 @@ export function usePlayer(hostId: string) {
       }
       const my = ++goSeq.current;
       setIndex(i);
-      setPos(0);
+      position.set(0);
       setDur(t.durationMs);
       setError(null);
       let ready = t;
@@ -98,12 +152,13 @@ export function usePlayer(hostId: string) {
       }
       setLoading(false);
       playerRef.current?.loadVideoById(ready.id);
+      window.setTimeout(() => my === goSeq.current && prefetch(s.current.queue, i), 2500);
       // Tempo de la canción para el visualizador
       setBpm(ready.bpm || 110);
       if (ready.dz && !ready.bpm)
         catalog.track(ready.dz).then((d) => my === goSeq.current && d.bpm && setBpm(d.bpm)).catch(() => {});
     },
-    [flushListen],
+    [flushListen, prefetch],
   );
 
   const next = useCallback(async () => {
@@ -146,18 +201,22 @@ export function usePlayer(hostId: string) {
           playerVars: { playsinline: 1, rel: 0, controls: 0, disablekb: 1, iv_load_policy: 3, fs: 0, origin: location.origin },
           events: {
             onReady: (e) => {
-              e.target.setVolume(volume);
+              e.target.setVolume(Math.min(100, volume));
+              sendBoost(volume);
               setReady(true);
             },
             onStateChange: (e) => {
-              if (e.data === YT_STATE.PLAYING) setPlaying(true);
+              if (e.data === YT_STATE.PLAYING) {
+                setPlaying(true);
+                sendBoost(volRef.current);
+              }
               else if (e.data === YT_STATE.PAUSED) setPlaying(false);
               else if (e.data === YT_STATE.ENDED) void next();
             },
             onError: (e) => {
-              // Si es una canción del catálogo, probamos con otro vídeo de la misma búsqueda
+              // Si el vídeo no se deja reproducir, probamos con otro de la misma búsqueda (sin gastar cupo)
               const cur = s.current.current;
-              if (cur && (cur.dz || cur.album) && (e.data === 101 || e.data === 150 || e.data === 100)) {
+              if (cur && (e.data === 101 || e.data === 150 || e.data === 100 || e.data === 5)) {
                 const alt = nextCandidate(cur, cur.id);
                 if (alt) {
                   const fixed = { ...cur, id: alt };
@@ -196,9 +255,11 @@ export function usePlayer(hostId: string) {
       const p = playerRef.current;
       const cur = s.current.current;
       if (!p || !cur) return;
-      setPos(p.getCurrentTime() * 1000);
-      const d = p.getDuration() * 1000;
-      if (d) setDur(d);
+      if (!appHidden()) {
+        position.set(p.getCurrentTime() * 1000);
+        const d = p.getDuration() * 1000;
+        if (d) setDur((x) => (Math.abs(x - d) > 500 ? d : x));
+      }
 
       const now = Date.now();
       let l = listen.current;
@@ -270,13 +331,14 @@ export function usePlayer(hostId: string) {
       else p?.seekTo(0, true);
     },
     seek: (ms: number) => {
-      setPos(ms);
+      position.set(ms);
       playerRef.current?.seekTo(ms / 1000, true);
     },
     setVolume: (v: number) => {
       setVol(v);
       localStorage.setItem('onda.volume', String(v));
-      playerRef.current?.setVolume(v);
+      playerRef.current?.setVolume(Math.min(100, v));
+      sendBoost(v);
     },
     toggleShuffle: () => setShuffle((x) => !x),
     cycleRepeat: () => setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off')),
@@ -284,13 +346,13 @@ export function usePlayer(hostId: string) {
       const p = playerRef.current;
       if (!p) return;
       const t = Math.max(0, p.getCurrentTime() * 1000 + ms);
-      setPos(t);
+      position.set(t);
       p.seekTo(t / 1000, true);
     },
     jumpTo: (i: number) => void go(i),
   };
 
-  const state: PlayerState = { queue, index, current, isPlaying, positionMs, durationMs, volume, shuffle, ready, loading, error, bpm, repeat, source };
+  const state: PlayerState = { queue, index, current, isPlaying, durationMs, volume, shuffle, ready, loading, error, bpm, repeat, source };
   return { state, controls };
 }
 
