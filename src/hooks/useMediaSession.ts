@@ -53,11 +53,13 @@ export function useMediaSession(player: Player, keepAlive: boolean) {
       ? new MediaMetadata({
           title: t.title,
           artist: t.artist,
-          album: 'Onda',
-          artwork: [
-            { src: `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' },
-            { src: `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`, sizes: '480x360', type: 'image/jpeg' },
-          ],
+          album: t.album ?? 'Onda',
+          artwork: t.cover
+            ? [{ src: t.cover, sizes: '500x500', type: 'image/jpeg' }]
+            : [
+                { src: `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' },
+                { src: `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`, sizes: '480x360', type: 'image/jpeg' },
+              ],
         })
       : null;
   }, [ms, t]);

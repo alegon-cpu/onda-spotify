@@ -1,14 +1,53 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { InstallButton } from '../components/InstallSection';
-import { exportData, importData, settingsStore, useStore } from '../lib/store';
+import { clearCaches, clearHistory, exportData, favoritesStore, importData, playlistsStore, playsStore, settingsStore, updateSettings, useStore } from '../lib/store';
 import { apiKeyFromEnv } from '../lib/youtube';
-import { isIOS, isMobile } from '../lib/device';
+import { isIOS, isMobile, isStandalone } from '../lib/device';
+import { buildHome } from '../lib/recs';
+import type { Accent, Visualizer as VisualizerKind } from '../lib/types';
+import { Visualizer } from '../components/Visualizer';
+import { fmtNum } from '../lib/format';
+
+const ACCENTS: { id: Accent; name: string; a: string; b: string }[] = [
+  { id: 'violeta', name: 'Violeta', a: '#8b5cf6', b: '#22d3ee' },
+  { id: 'oceano', name: 'Océano', a: '#0ea5e9', b: '#34d399' },
+  { id: 'atardecer', name: 'Atardecer', a: '#f97316', b: '#ec4899' },
+  { id: 'bosque', name: 'Bosque', a: '#22c55e', b: '#a3e635' },
+  { id: 'rosa', name: 'Rosa', a: '#ec4899', b: '#a78bfa' },
+  { id: 'oro', name: 'Oro', a: '#f59e0b', b: '#fde047' },
+];
+
+function Row({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
+  return (
+    <div className="set-row">
+      <div>
+        <div className="set-title">{title}</div>
+        {desc && <div className="muted small">{desc}</div>}
+      </div>
+      <div className="set-ctrl">{children}</div>
+    </div>
+  );
+}
+
+function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button role="switch" aria-checked={checked} aria-label={label} className={`toggle ${checked ? 'on' : ''}`} onClick={() => onChange(!checked)}>
+      <span />
+    </button>
+  );
+}
 
 export function SettingsView() {
-  const settings = useStore(settingsStore);
-  const update = (p: Partial<typeof settings>) => settingsStore.set((s) => ({ ...s, ...p }));
+  const s = useStore(settingsStore);
+  const plays = useStore(playsStore);
+  const favs = useStore(favoritesStore);
+  const lists = useStore(playlistsStore);
   const [msg, setMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const flash = (m: string) => {
+    setMsg(m);
+    window.setTimeout(() => setMsg(null), 3000);
+  };
 
   const download = () => {
     const blob = new Blob([exportData()], { type: 'application/json' });
@@ -20,44 +59,136 @@ export function SettingsView() {
   };
 
   return (
-    <section className="settings">
-      <h2>Ajustes</h2>
+    <div className="settings">
+      <h1>Ajustes</h1>
+      {msg && <div className="flash">{msg}</div>}
 
-      <div className="card-box">
-        <h4>Reproducción</h4>
-        <label className="switch">
-          <input type="checkbox" checked={settings.lockScreenControls} onChange={(e) => update({ lockScreenControls: e.target.checked })} />
-          <span>Controles en pantalla de bloqueo y teclas multimedia</span>
-        </label>
-        <p className="muted small">
-          La música se reproduce con el reproductor oficial de YouTube, que tiene que verse en pantalla.
-          {isMobile && ' En el móvil se para al bloquear la pantalla o cambiar de app: es una limitación de YouTube para webs.'}
-        </p>
-      </div>
+      <section className="set-group">
+        <h3>Perfil</h3>
+        <Row title="Tu nombre" desc="Para saludarte en Inicio.">
+          <input className="text-in" value={s.greetingName} placeholder="Opcional" onChange={(e) => updateSettings({ greetingName: e.target.value })} maxLength={24} />
+        </Row>
+        <div className="stats-row">
+          <div><b>{fmtNum(plays.length)}</b><span>escuchas</span></div>
+          <div><b>{fmtNum(favs.length)}</b><span>favoritos</span></div>
+          <div><b>{fmtNum(lists.length)}</b><span>listas</span></div>
+        </div>
+      </section>
 
-      <div className="card-box">
-        <h4>YouTube</h4>
-        {apiKeyFromEnv() ? (
-          <p className="muted small">La API key viene configurada en el despliegue.</p>
-        ) : (
-          <label className="field">
-            <span>API key (YouTube Data API v3)</span>
-            <input value={settings.apiKey} onChange={(e) => update({ apiKey: e.target.value.trim() })} placeholder="AIza…" spellCheck={false} />
-          </label>
+      <section className="set-group">
+        <h3>Apariencia</h3>
+        <Row title="Color de la app">
+          <div className="swatches">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.id}
+                className={`swatch ${s.accent === a.id ? 'on' : ''}`}
+                style={{ background: `linear-gradient(135deg, ${a.a}, ${a.b})` }}
+                onClick={() => updateSettings({ accent: a.id })}
+                aria-label={a.name}
+                title={a.name}
+              />
+            ))}
+          </div>
+        </Row>
+        <Row title="Colores según la portada" desc="Las cabeceras y la pantalla Reproduciendo toman el color de la canción.">
+          <Toggle label="Colores dinámicos" checked={s.dynamicColor} onChange={(v) => updateSettings({ dynamicColor: v })} />
+        </Row>
+        <Row title="Visualizador" desc="Barras que se mueven al ritmo de la canción.">
+          <div className="seg">
+            {(['barras', 'onda', 'off'] as VisualizerKind[]).map((v) => (
+              <button key={v} className={s.visualizer === v ? 'on' : ''} onClick={() => updateSettings({ visualizer: v })}>
+                {v === 'off' ? 'Ninguno' : v[0].toUpperCase() + v.slice(1)}
+              </button>
+            ))}
+          </div>
+        </Row>
+        {s.visualizer !== 'off' && (
+          <div className="viz-preview">
+            <Visualizer bars={40} height={56} />
+          </div>
         )}
-        <p className="muted small">Las búsquedas se guardan 7 días para no gastar el cupo gratuito (unas 100 búsquedas nuevas al día).</p>
-      </div>
+        <Row title="Modo compacto" desc="Listas más apretadas, cabe más en pantalla.">
+          <Toggle label="Modo compacto" checked={s.compact} onChange={(v) => updateSettings({ compact: v })} />
+        </Row>
+        <Row title="Reducir animaciones">
+          <Toggle label="Reducir animaciones" checked={s.reduceMotion} onChange={(v) => updateSettings({ reduceMotion: v })} />
+        </Row>
+      </section>
 
-      <div className="card-box">
-        <h4>Tus datos</h4>
-        <p className="muted small">Favoritos, listas y estadísticas se guardan en este dispositivo. Pásalos a otro con una copia.</p>
-        <div className="row">
-          <button className="btn btn-ghost btn-sm" onClick={download}>
-            Exportar copia
+      <section className="set-group">
+        <h3>Reproducción</h3>
+        <Row title="Reproducción automática" desc="Al acabar la cola, sigue con canciones parecidas.">
+          <Toggle label="Reproducción automática" checked={s.autoplay} onChange={(v) => updateSettings({ autoplay: v })} />
+        </Row>
+        <Row title="Controles del sistema" desc="Teclas multimedia del PC y controles de la pantalla de bloqueo.">
+          <Toggle label="Controles del sistema" checked={s.lockScreenControls} onChange={(v) => updateSettings({ lockScreenControls: v })} />
+        </Row>
+        {isMobile && (
+          <p className="muted small note">
+            En el móvil, YouTube para la música al bloquear la pantalla o cambiar de app. {isIOS && 'En iPhone, instálala en la pantalla de inicio para la mejor experiencia.'}
+          </p>
+        )}
+      </section>
+
+      <section className="set-group">
+        <h3>Recomendaciones</h3>
+        <Row title="Actualizar Inicio" desc="Recalcula tus mixes y sugerencias ahora mismo.">
+          <button
+            className="btn btn-outline btn-sm"
+            onClick={async () => {
+              flash('Actualizando recomendaciones…');
+              await buildHome(true).catch(() => null);
+              flash('Recomendaciones actualizadas ✔');
+            }}
+          >
+            Actualizar
           </button>
-          <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()}>
-            Importar copia
-          </button>
+        </Row>
+        <p className="muted small note">Se basan en lo que escuchas más de 30 s, tus favoritos y los artistas que sigues. Todo se calcula en tu dispositivo.</p>
+      </section>
+
+      {!isMobile && (
+        <section className="set-group">
+          <h3>Atajos de teclado</h3>
+          <div className="kbd-grid">
+            <span><kbd>Espacio</kbd> Reproducir / pausa</span>
+            <span><kbd>Shift</kbd>+<kbd>→</kbd> Siguiente</span>
+            <span><kbd>Shift</kbd>+<kbd>←</kbd> Anterior</span>
+            <span><kbd>→</kbd> / <kbd>←</kbd> Avanzar / retroceder 10 s</span>
+            <span><kbd>↑</kbd> / <kbd>↓</kbd> Volumen</span>
+            <span><kbd>L</kbd> Me gusta</span>
+            <span><kbd>/</kbd> o <kbd>Ctrl</kbd>+<kbd>K</kbd> Buscar</span>
+            <span><kbd>F</kbd> Pantalla Reproduciendo</span>
+          </div>
+        </section>
+      )}
+
+      <section className="set-group">
+        <h3>YouTube</h3>
+        {apiKeyFromEnv() ? (
+          <Row title="Conexión con YouTube" desc="Configurada en el despliegue.">
+            <span className="pill ok">Conectado</span>
+          </Row>
+        ) : (
+          <Row title="API key de YouTube" desc="YouTube Data API v3 (Google Cloud).">
+            <input className="text-in" value={s.apiKey} onChange={(e) => updateSettings({ apiKey: e.target.value.trim() })} placeholder="AIza…" spellCheck={false} />
+          </Row>
+        )}
+        <p className="muted small note">Buscar y explorar es gratis. Cada canción nueva que suena por primera vez gasta un poco del cupo diario gratuito (unas 100 canciones nuevas al día); las ya escuchadas no gastan.</p>
+      </section>
+
+      <section className="set-group">
+        <h3>Tus datos</h3>
+        <Row title="Copia de seguridad" desc="Pasa favoritos, listas y estadísticas a otro dispositivo.">
+          <div className="btn-row">
+            <button className="btn btn-outline btn-sm" onClick={download}>
+              Exportar
+            </button>
+            <button className="btn btn-outline btn-sm" onClick={() => fileRef.current?.click()}>
+              Importar
+            </button>
+          </div>
           <input
             ref={fileRef}
             type="file"
@@ -68,29 +199,58 @@ export function SettingsView() {
               if (!f) return;
               try {
                 importData(await f.text());
-                setMsg('Copia importada ✔');
+                flash('Copia importada ✔');
               } catch (err) {
-                setMsg((err as Error).message);
+                flash((err as Error).message);
               }
               e.target.value = '';
             }}
           />
-        </div>
-        {msg && <p className="small">{msg}</p>}
-      </div>
+        </Row>
+        <Row title="Vaciar caché" desc="Borra búsquedas y recomendaciones guardadas.">
+          <button className="btn btn-outline btn-sm" onClick={() => (clearCaches(), flash('Caché vaciada ✔'))}>
+            Vaciar
+          </button>
+        </Row>
+        <Row title="Borrar historial" desc="Reinicia Tu Onda y las recomendaciones.">
+          <button
+            className="btn btn-danger btn-sm"
+            onClick={() => {
+              if (window.confirm('¿Borrar todo el historial de escuchas? No se puede deshacer.')) {
+                clearHistory();
+                flash('Historial borrado');
+              }
+            }}
+          >
+            Borrar
+          </button>
+        </Row>
+      </section>
 
-      <div className="card-box">
-        <h4>Instalar</h4>
-        <InstallButton />
-      </div>
-
-      <div className="card-box">
-        <h4>Acerca de</h4>
-        <p>
-          Versión <b>{__APP_VERSION__}</b>
+      <section className="set-group">
+        <h3>App</h3>
+        <Row title="Instalar Onda" desc={isStandalone() ? 'Ya la estás usando instalada.' : 'Como una app más, sin barra del navegador.'}>
+          <InstallButton compact />
+        </Row>
+        <Row title="Buscar actualizaciones">
+          <button
+            className="btn btn-outline btn-sm"
+            onClick={async () => {
+              const r = await navigator.serviceWorker?.getRegistration();
+              await r?.update();
+              flash(r?.waiting ? 'Hay una versión nueva: pulsa Actualizar en el aviso.' : 'Tienes la última versión ✔');
+            }}
+          >
+            Comprobar
+          </button>
+        </Row>
+        <Row title="Versión">
+          <span className="pill">{__APP_VERSION__}</span>
+        </Row>
+        <p className="muted small note">
+          Catálogo e imágenes: Deezer. Reproducción: YouTube. Dispositivo: {isMobile ? (isIOS ? 'iPhone/iPad' : 'móvil') : 'ordenador'}.
         </p>
-        <p className="muted small">Dispositivo: {isMobile ? (isIOS ? 'iPhone/iPad' : 'móvil') : 'ordenador'}</p>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

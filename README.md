@@ -3,8 +3,16 @@
 Tu música de YouTube en una app instalable (PWA) para PC, Android e iPhone, con favoritos, listas,
 historial y **Tu Onda**: tu propio resumen anual de escuchas.
 
-- Busca canciones (o pega un enlace de YouTube / YouTube Music) y escúchalas con el reproductor oficial de YouTube.
-- Favoritos ♥, listas propias, historial y cola.
+- **Inicio personalizado**: "Porque escuchas…", tus mixes por artista, Descubrimiento semanal, artistas que te
+  pueden gustar, lo último de tus artistas y lo más escuchado. Todo se calcula en tu dispositivo con tu historial.
+- Busca canciones, artistas y álbumes mientras escribes (catálogo de Deezer, gratis), explora por géneros,
+  o busca vídeos de YouTube / pega un enlace. Suena con el reproductor oficial de YouTube.
+- Páginas de artista (populares, álbumes, parecidos, radio) y de álbum; seguir artistas y guardar álbumes.
+- Pantalla **Reproduciendo** con colores de la portada, cola, info del artista y **visualizador** animado.
+- Menú: Inicio, Buscar, Biblioteca, Tu Onda y Ajustes (barra lateral en PC, barra inferior en el móvil).
+- Ajustes: color de la app, colores dinámicos, tipo de visualizador, modo compacto, reproducción automática,
+  atajos de teclado, copia de seguridad, vaciar caché, borrar historial…
+- Favoritos ♥, listas propias, historial, cola, repetir y aleatorio.
 - **Tu Onda**: minutos escuchados, top canciones y artistas, a qué hora escuchas, rachas, tu "perfil" musical
   y una historia a pantalla completa con imagen para compartir. Por año, por mes o desde el principio.
 - Teclas multimedia del PC y controles del sistema (Media Session API).
@@ -18,7 +26,10 @@ historial y **Tu Onda**: tu propio resumen anual de escuchas.
 - El vídeo tiene que verse en pantalla mientras suena (condiciones de la API de YouTube), mínimo 200×200 px.
 - En el móvil la música se para al bloquear la pantalla o cambiar de app.
 - Algunos vídeos oficiales no permiten reproducirse fuera de YouTube: la app los salta sola. La búsqueda ya filtra los que sí se pueden.
-- Cupo gratis: 10.000 unidades al día ≈ **100 búsquedas nuevas al día**. Las búsquedas se guardan 7 días, así que repetirlas no gasta.
+- Cupo gratis: 10.000 unidades al día ≈ **100 canciones nuevas al día** (cada canción del catálogo se busca en
+  YouTube la primera vez que suena; después queda guardada y no gasta). Buscar y explorar con Deezer no gasta cupo.
+- El visualizador es una animación sincronizada con el tempo (BPM) de la canción: el navegador no deja leer el
+  sonido real de un reproductor de YouTube incrustado.
 
 ## Conseguir la API key de YouTube (gratis)
 

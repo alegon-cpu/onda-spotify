@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
 
 // Servicios externos que NUNCA deben pasar por la caché del service worker.
-const EXTERNAL = /^https:\/\/([\w-]+\.)*(googleapis\.com|youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com)\//;
+const EXTERNAL = /^https:\/\/([\w-]+\.)*(googleapis\.com|youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com|deezer\.com|dzcdn\.net)\//;
 
 export default defineConfig({
   define: {
@@ -36,7 +36,7 @@ export default defineConfig({
       },
       workbox: {
         // Solo los archivos propios de la app.
-        globPatterns: ['**/*.{html,css,js,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{html,css,js,svg,png,ico,webmanifest,woff2}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         runtimeCaching: [

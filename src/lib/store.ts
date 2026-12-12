@@ -1,6 +1,6 @@
 // Almacenamiento local (por dispositivo) con suscripción para React.
 import { useSyncExternalStore } from 'react';
-import type { Play, Playlist, Settings, Track } from './types';
+import { trackKey, type Play, type Playlist, type Settings, type Track } from './types';
 
 type Listener = () => void;
 
@@ -39,7 +39,33 @@ export function useStore<T>(s: Store<T>): T {
   return useSyncExternalStore(s.subscribe, s.get);
 }
 
-export const settingsStore = createStore<Settings>('onda.settings', { lockScreenControls: true, apiKey: '' });
+export const settingsStore = createStore<Settings>('onda.settings', {
+  lockScreenControls: true,
+  apiKey: '',
+  autoplay: true,
+  accent: 'violeta',
+  dynamicColor: true,
+  visualizer: 'barras',
+  reduceMotion: false,
+  compact: false,
+  greetingName: '',
+  showExplicitHint: true,
+});
+export const updateSettings = (p: Partial<Settings>) => settingsStore.set((s) => ({ ...s, ...p }));
+
+/** Artistas y álbumes guardados (del catálogo) */
+export interface SavedArtist { id: number; name: string; image: string }
+export interface SavedAlbum { id: number; title: string; artist: string; cover: string }
+export const savedArtistsStore = createStore<SavedArtist[]>('onda.savedArtists', []);
+export const savedAlbumsStore = createStore<SavedAlbum[]>('onda.savedAlbums', []);
+export const toggleSaved = {
+  artist(a: SavedArtist) {
+    savedArtistsStore.set((l) => (l.some((x) => x.id === a.id) ? l.filter((x) => x.id !== a.id) : [a, ...l]));
+  },
+  album(a: SavedAlbum) {
+    savedAlbumsStore.set((l) => (l.some((x) => x.id === a.id) ? l.filter((x) => x.id !== a.id) : [a, ...l]));
+  },
+};
 export const favoritesStore = createStore<Track[]>('onda.favorites', []);
 export const playlistsStore = createStore<Playlist[]>('onda.playlists', []);
 export const playsStore = createStore<Play[]>('onda.plays', []);
@@ -47,9 +73,10 @@ export const playsStore = createStore<Play[]>('onda.plays', []);
 const MAX_PLAYS = 20000;
 
 export const library = {
-  isFav: (id: string) => favoritesStore.get().some((t) => t.id === id),
+  isFav: (t: Track) => favoritesStore.get().some((x) => trackKey(x) === trackKey(t)),
   toggleFav(t: Track) {
-    favoritesStore.set((f) => (f.some((x) => x.id === t.id) ? f.filter((x) => x.id !== t.id) : [t, ...f]));
+    const k = trackKey(t);
+    favoritesStore.set((f) => (f.some((x) => trackKey(x) === k) ? f.filter((x) => trackKey(x) !== k) : [t, ...f]));
   },
   createPlaylist(name: string, first?: Track) {
     const p: Playlist = { id: crypto.randomUUID(), name, tracks: first ? [first] : [], createdAt: Date.now() };
@@ -58,11 +85,14 @@ export const library = {
   },
   addToPlaylist(pid: string, t: Track) {
     playlistsStore.set((ps) =>
-      ps.map((p) => (p.id === pid && !p.tracks.some((x) => x.id === t.id) ? { ...p, tracks: [...p.tracks, t] } : p)),
+      ps.map((p) => (p.id === pid && !p.tracks.some((x) => trackKey(x) === trackKey(t)) ? { ...p, tracks: [...p.tracks, t] } : p)),
     );
   },
-  removeFromPlaylist(pid: string, id: string) {
-    playlistsStore.set((ps) => ps.map((p) => (p.id === pid ? { ...p, tracks: p.tracks.filter((x) => x.id !== id) } : p)));
+  removeFromPlaylist(pid: string, key: string) {
+    playlistsStore.set((ps) => ps.map((p) => (p.id === pid ? { ...p, tracks: p.tracks.filter((x) => trackKey(x) !== key) } : p)));
+  },
+  renamePlaylist(pid: string, name: string) {
+    playlistsStore.set((ps) => ps.map((p) => (p.id === pid ? { ...p, name } : p)));
   },
   deletePlaylist(pid: string) {
     playlistsStore.set((ps) => ps.filter((p) => p.id !== pid));
@@ -89,6 +119,8 @@ export function exportData() {
       version: 1,
       exportedAt: new Date().toISOString(),
       favorites: favoritesStore.get(),
+      savedArtists: savedArtistsStore.get(),
+      savedAlbums: savedAlbumsStore.get(),
       playlists: playlistsStore.get(),
       plays: playsStore.get(),
     },
@@ -105,7 +137,18 @@ export function importData(json: string) {
     [...a, ...b].forEach((x) => m.set(key(x), x));
     return [...m.values()];
   };
-  favoritesStore.set((f) => byKey(f, d.favorites ?? [], (t) => t.id));
+  favoritesStore.set((f) => byKey(f, d.favorites ?? [], trackKey));
+  savedArtistsStore.set((f) => byKey(f, d.savedArtists ?? [], (a) => String(a.id)));
+  savedAlbumsStore.set((f) => byKey(f, d.savedAlbums ?? [], (a) => String(a.id)));
   playlistsStore.set((p) => byKey(p, d.playlists ?? [], (x) => x.id));
   playsStore.set((p) => byKey(p, d.plays ?? [], (x) => `${x.id}@${x.ts}`).sort((a, b) => a.ts - b.ts));
+}
+
+export function clearHistory() {
+  playsStore.set([]);
+  localStorage.removeItem('onda.home');
+}
+export function clearCaches() {
+  ['onda.searchCache', 'onda.home', 'onda.artistIds'].forEach((k) => localStorage.removeItem(k));
+  Object.keys(sessionStorage).filter((k) => k.startsWith('dz:')).forEach((k) => sessionStorage.removeItem(k));
 }

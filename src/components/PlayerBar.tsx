@@ -1,77 +1,146 @@
 import { useState } from 'react';
-import type { Player } from '../hooks/usePlayer';
 import { library, favoritesStore, useStore } from '../lib/store';
 import { fmtTime } from '../lib/format';
-import { HeartIcon, HeartOutlineIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, ShuffleIcon, VolumeIcon } from './Icons';
+import { art, trackKey } from '../lib/types';
+import { usePlayerCtx } from '../hooks/usePlayerContext';
+import { useRouter } from '../hooks/useRouter';
+import { HeartIcon, HeartOutlineIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon, ExpandIcon } from './Icons';
+import { Visualizer } from './Visualizer';
 
-export function PlayerBar({ player }: { player: Player }) {
-  const { state, controls } = player;
-  const t = state.current;
-  const favs = useStore(favoritesStore);
-  const fav = !!t && favs.some((f) => f.id === t.id);
+export function Seek({ compact }: { compact?: boolean }) {
+  const { state, controls } = usePlayerCtx();
   const [dragging, setDragging] = useState<number | null>(null);
   const shown = dragging ?? state.positionMs;
+  const max = state.durationMs || 1;
   const commit = () => {
     if (dragging != null) controls.seek(dragging);
     setDragging(null);
   };
+  return (
+    <div className={`progress ${compact ? 'compact' : ''}`}>
+      <span>{fmtTime(shown)}</span>
+      <input
+        type="range"
+        min={0}
+        max={max}
+        value={Math.min(shown, max)}
+        disabled={!state.current}
+        style={{ ['--p' as string]: `${(Math.min(shown, max) / max) * 100}%` }}
+        onChange={(e) => setDragging(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        aria-label="Posición"
+      />
+      <span>{fmtTime(state.durationMs)}</span>
+    </div>
+  );
+}
+
+export function Transport({ big }: { big?: boolean }) {
+  const { state, controls } = usePlayerCtx();
+  const t = state.current;
+  return (
+    <div className={`buttons ${big ? 'big' : ''}`}>
+      <button className={`icon-btn ${state.shuffle ? 'on' : ''}`} onClick={controls.toggleShuffle} aria-label="Aleatorio" aria-pressed={state.shuffle}>
+        <ShuffleIcon size={20} />
+      </button>
+      <button className="icon-btn" onClick={controls.previous} aria-label="Anterior">
+        <PrevIcon size={big ? 34 : 24} />
+      </button>
+      <button className={`icon-btn play ${state.loading ? 'loading' : ''}`} onClick={controls.togglePlay} aria-label={state.isPlaying ? 'Pausa' : 'Reproducir'} disabled={!t}>
+        {state.isPlaying ? <PauseIcon size={big ? 36 : 26} /> : <PlayIcon size={big ? 36 : 26} />}
+      </button>
+      <button className="icon-btn" onClick={() => void controls.next()} aria-label="Siguiente">
+        <NextIcon size={big ? 34 : 24} />
+      </button>
+      <button
+        className={`icon-btn ${state.repeat !== 'off' ? 'on' : ''}`}
+        onClick={controls.cycleRepeat}
+        aria-label={state.repeat === 'one' ? 'Repetir una' : state.repeat === 'all' ? 'Repetir todo' : 'Sin repetir'}
+      >
+        <RepeatIcon size={20} />
+        {state.repeat === 'one' && <span className="dot1">1</span>}
+      </button>
+    </div>
+  );
+}
+
+export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => void; panelOpen: boolean; onTogglePanel: () => void }) {
+  const { state, controls } = usePlayerCtx();
+  const t = state.current;
+  const favs = useStore(favoritesStore);
+  const { go } = useRouter();
+  const fav = !!t && favs.some((f) => trackKey(f) === trackKey(t));
+  if (!t) return null;
+  const pct = state.durationMs ? (state.positionMs / state.durationMs) * 100 : 0;
 
   return (
     <footer className="player">
-      <div className="now">
-        {t ? (
-          <>
-            <img src={t.thumb} alt="" width={64} height={48} />
-            <div className="now-text">
-              <span className="track-name">{t.title}</span>
-              <span className="track-artist">{t.artist}</span>
-            </div>
-            <button className={`icon-btn sm ${fav ? 'fav' : ''}`} onClick={() => library.toggleFav(t)} aria-label="Favorito">
-              {fav ? <HeartIcon size={20} /> : <HeartOutlineIcon size={20} />}
-            </button>
-          </>
-        ) : (
-          <span className="muted">Nada sonando</span>
-        )}
+      <div className="mini-progress" style={{ width: `${pct}%` }} />
+      <div className="now" onClick={onOpen}>
+        <img src={art(t)} alt="" className={state.isPlaying ? 'spin-glow' : ''} />
+        <div className="now-text">
+          <span className="track-name">{t.title}</span>
+          <span
+            className="track-artist link"
+            onClick={(e) => {
+              if (!t.artistId) return;
+              e.stopPropagation();
+              go({ name: 'artist', id: t.artistId });
+            }}
+          >
+            {state.loading ? 'Buscando en YouTube…' : t.artist}
+          </span>
+        </div>
+        <button
+          className={`icon-btn sm heart ${fav ? 'fav' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            library.toggleFav(t);
+          }}
+          aria-label="Favorito"
+        >
+          {fav ? <HeartIcon size={20} /> : <HeartOutlineIcon size={20} />}
+        </button>
+        <button
+          className="icon-btn mobile-only"
+          onClick={(e) => {
+            e.stopPropagation();
+            controls.togglePlay();
+          }}
+          aria-label={state.isPlaying ? 'Pausa' : 'Reproducir'}
+        >
+          {state.isPlaying ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
+        </button>
       </div>
 
-      <div className="center">
-        <div className="buttons">
-          <button className={`icon-btn ${state.shuffle ? 'on' : ''}`} onClick={controls.toggleShuffle} aria-label="Aleatorio" aria-pressed={state.shuffle}>
-            <ShuffleIcon size={20} />
+      <div className="center desktop-only">
+        <Transport />
+        <Seek />
+      </div>
+
+      <div className="side desktop-only">
+        <Visualizer bars={14} height={28} className="mini-viz" />
+        <button className={`icon-btn ${panelOpen ? 'on' : ''}`} onClick={onTogglePanel} aria-label="Panel Reproduciendo" title="Reproduciendo y cola">
+          <QueueIcon size={20} />
+        </button>
+        <label className="volume">
+          <button className="icon-btn sm" onClick={() => controls.setVolume(state.volume ? 0 : 70)} aria-label="Silenciar">
+            <VolumeIcon size={20} />
           </button>
-          <button className="icon-btn" onClick={controls.previous} aria-label="Anterior">
-            <PrevIcon />
-          </button>
-          <button className="icon-btn play" onClick={controls.togglePlay} aria-label={state.isPlaying ? 'Pausa' : 'Reproducir'} disabled={!t}>
-            {state.isPlaying ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
-          </button>
-          <button className="icon-btn" onClick={controls.next} aria-label="Siguiente">
-            <NextIcon />
-          </button>
-        </div>
-        <div className="progress">
-          <span>{fmtTime(shown)}</span>
           <input
             type="range"
             min={0}
-            max={state.durationMs || 1}
-            value={Math.min(shown, state.durationMs || 1)}
-            disabled={!t}
-            onChange={(e) => setDragging(Number(e.target.value))}
-            onPointerUp={commit}
-            onKeyUp={commit}
-            aria-label="Posición"
+            max={100}
+            value={state.volume}
+            style={{ ['--p' as string]: `${state.volume}%` }}
+            onChange={(e) => controls.setVolume(Number(e.target.value))}
+            aria-label="Volumen"
           />
-          <span>{fmtTime(state.durationMs)}</span>
-        </div>
-      </div>
-
-      <div className="side">
-        <label className="volume">
-          <VolumeIcon size={20} />
-          <input type="range" min={0} max={100} value={state.volume} onChange={(e) => controls.setVolume(Number(e.target.value))} aria-label="Volumen" />
         </label>
+        <button className="icon-btn" onClick={onOpen} aria-label="Pantalla completa" title="Pantalla Reproduciendo (F)">
+          <ExpandIcon size={18} />
+        </button>
       </div>
     </footer>
   );

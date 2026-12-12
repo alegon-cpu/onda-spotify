@@ -126,3 +126,98 @@ export async function searchTracks(q: string): Promise<Track[]> {
   localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
   return tracks;
 }
+
+// ---------------- Canciones del catálogo → vídeo de YouTube ----------------
+
+const RESOLVED_KEY = 'onda.resolved';
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+const BAD = ['live', 'en vivo', 'directo', 'cover', 'karaoke', 'remix', '8d', 'sped up', 'slowed', 'reverb', 'instrumental', 'tutorial', 'reaction', 'nightcore', 'piano', 'acoustic'];
+
+function resolvedMap(): Record<string, string | string[]> {
+  try {
+    return JSON.parse(localStorage.getItem(RESOLVED_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+const asList = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
+
+/** Devuelve el id de vídeo ya conocido (sin gastar cupo) o '' */
+export function knownVideo(t: Track) {
+  return t.id || asList(resolvedMap()[trackKeyFor(t)])[0] || '';
+}
+const trackKeyFor = (t: Track) => (t.dz ? `dz:${t.dz}` : `q:${norm(t.artist)}|${norm(t.title)}`);
+
+/**
+ * El vídeo elegido no se deja insertar: lo descarta y devuelve el siguiente candidato
+ * de la misma búsqueda (sin gastar cupo), o '' si no quedan.
+ */
+export function nextCandidate(t: Track, badId: string) {
+  const map = resolvedMap();
+  const k = trackKeyFor(t);
+  const list = asList(map[k]).filter((x) => x !== badId);
+  map[k] = list;
+  localStorage.setItem(RESOLVED_KEY, JSON.stringify(map));
+  return list[0] || '';
+}
+
+/** Encuentra el mejor vídeo de YouTube para una canción del catálogo (~100 unidades de cupo). */
+export async function resolveTrack(t: Track): Promise<Track> {
+  const known = knownVideo(t);
+  if (known) return { ...t, id: known, thumb: t.thumb || `https://i.ytimg.com/vi/${known}/mqdefault.jpg` };
+
+  const r = await call<{ items: { id: { videoId: string }; snippet: { title: string; channelTitle: string } }[] }>('search', {
+    part: 'snippet',
+    type: 'video',
+    videoEmbeddable: 'true',
+    videoSyndicated: 'true',
+    maxResults: '10',
+    q: `${t.artist} ${t.title}`,
+  });
+  const wantT = norm(t.title);
+  const wantA = norm(t.artist);
+  const origHasBad = BAD.filter((b) => wantT.includes(b));
+  const scored = r.items.map((it, i) => {
+    const title = norm(decode(it.snippet.title));
+    const ch = norm(decode(it.snippet.channelTitle));
+    let score = 10 - i; // el orden de YouTube cuenta
+    if (/ topic$/.test(ch)) score += 5;
+    if (ch.includes(wantA) || wantA.includes(ch.replace(/ ?vevo$/, ''))) score += 4;
+    if (title.includes(wantT)) score += 5;
+    if (title.includes(wantA)) score += 2;
+    if (/official|oficial|audio|lyric|letra/.test(title)) score += 1;
+    for (const b of BAD) if (title.includes(b) && !origHasBad.includes(b)) score -= 6;
+    return { id: it.id.videoId, score };
+  });
+  // Comprobar duración (1 unidad de cupo): descarta entrevistas, vídeos de 1 hora, etc.
+  if (t.durationMs) {
+    try {
+      const info = new Map((await videosById(scored.map((x) => x.id))).map((v) => [v.id, v.durationMs]));
+      for (const x of scored) {
+        const d = info.get(x.id);
+        if (d == null) x.score -= 20; // no insertable
+        else {
+          const diff = Math.abs(d - t.durationMs);
+          if (diff < 4000) x.score += 6;
+          else if (diff < 15000) x.score += 3;
+          else if (diff > 45000) x.score -= 12;
+        }
+      }
+    } catch {
+      /* sin comprobación */
+    }
+  }
+  const ids = scored.sort((a, b) => b.score - a.score).filter((x) => x.score > -2).map((x) => x.id);
+  if (!ids.length) throw new YtError(`No encuentro "${t.title}" en YouTube.`);
+  const map = resolvedMap();
+  map[trackKeyFor(t)] = ids;
+  localStorage.setItem(RESOLVED_KEY, JSON.stringify(map));
+  return { ...t, id: ids[0], thumb: t.thumb || `https://i.ytimg.com/vi/${ids[0]}/mqdefault.jpg` };
+}
