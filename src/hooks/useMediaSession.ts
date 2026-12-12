@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react';
-import type { PlaybackState } from '../lib/api';
-import type { Playback } from './usePlayback';
+import type { Player } from './usePlayer';
 
 /**
  * Audio silencioso en bucle. El navegador solo muestra la canción en la pantalla de
  * bloqueo / teclas multimedia si ESTA página está reproduciendo audio; el audio real del
- * SDK vive en un iframe de Spotify, y en modo mando suena en otro dispositivo.
+ * reproductor vive en un iframe de YouTube.
  */
 function makeSilentWav(seconds = 5, rate = 8000) {
   const n = seconds * rate;
@@ -20,72 +19,65 @@ function makeSilentWav(seconds = 5, rate = 8000) {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 
-export function useMediaSession(state: PlaybackState | null, controls: Playback['controls'], keepAlive: boolean) {
+export function useMediaSession(player: Player, keepAlive: boolean) {
+  const { state, controls } = player;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ms = 'mediaSession' in navigator ? navigator.mediaSession : null;
   const ctrl = useRef(controls);
   ctrl.current = controls;
 
-  // Handlers (una vez)
   useEffect(() => {
     if (!ms) return;
     const set = (a: MediaSessionAction, h: MediaSessionActionHandler | null) => {
       try {
         ms.setActionHandler(a, h);
       } catch {
-        /* acción no soportada en este navegador */
+        /* acción no soportada */
       }
     };
-    set('play', () => void ctrl.current.play());
-    set('pause', () => void ctrl.current.pause());
-    set('previoustrack', () => void ctrl.current.previous());
-    set('nexttrack', () => void ctrl.current.next());
-    set('seekto', (d) => d.seekTime != null && void ctrl.current.seek(d.seekTime * 1000));
-    set('stop', () => void ctrl.current.pause());
+    set('play', () => ctrl.current.play());
+    set('pause', () => ctrl.current.pause());
+    set('previoustrack', () => ctrl.current.previous());
+    set('nexttrack', () => ctrl.current.next());
+    set('seekto', (d) => d.seekTime != null && ctrl.current.seek(d.seekTime * 1000));
+    set('stop', () => ctrl.current.pause());
     return () => {
       (['play', 'pause', 'previoustrack', 'nexttrack', 'seekto', 'stop'] as MediaSessionAction[]).forEach((a) => set(a, null));
     };
   }, [ms]);
 
-  // Metadatos de la canción
-  const item = state?.item;
+  const t = state.current;
   useEffect(() => {
     if (!ms) return;
-    if (!item) {
-      ms.metadata = null;
-      return;
-    }
-    ms.metadata = new MediaMetadata({
-      title: item.name,
-      artist: item.artists.map((a) => a.name).join(', '),
-      album: item.album.name,
-      artwork: item.album.images.map((i) => ({
-        src: i.url,
-        sizes: i.width ? `${i.width}x${i.height}` : '640x640',
-        type: 'image/jpeg',
-      })),
-    });
-  }, [ms, item?.uri]); // eslint-disable-line react-hooks/exhaustive-deps
+    ms.metadata = t
+      ? new MediaMetadata({
+          title: t.title,
+          artist: t.artist,
+          album: 'Onda',
+          artwork: [
+            { src: `https://i.ytimg.com/vi/${t.id}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' },
+            { src: `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`, sizes: '480x360', type: 'image/jpeg' },
+          ],
+        })
+      : null;
+  }, [ms, t]);
 
-  // Estado y posición
-  const playing = !!state?.is_playing;
+  const playing = state.isPlaying;
   useEffect(() => {
     if (!ms) return;
-    ms.playbackState = item ? (playing ? 'playing' : 'paused') : 'none';
-    if (item && state?.progress_ms != null && ms.setPositionState) {
-      try {
-        ms.setPositionState({
-          duration: item.duration_ms / 1000,
-          position: Math.min(state.progress_ms, item.duration_ms) / 1000,
-          playbackRate: 1,
-        });
-      } catch {
-        /* valores fuera de rango */
-      }
-    }
-  }, [ms, item, playing, state?.progress_ms]);
+    ms.playbackState = t ? (playing ? 'playing' : 'paused') : 'none';
+  }, [ms, t, playing]);
 
-  // Audio "ancla" para que el sistema muestre los controles
+  const pos = Math.floor(state.positionMs / 5000); // actualiza cada ~5 s
+  useEffect(() => {
+    if (!ms?.setPositionState || !t || !state.durationMs) return;
+    try {
+      ms.setPositionState({ duration: state.durationMs / 1000, position: Math.min(state.positionMs, state.durationMs) / 1000, playbackRate: 1 });
+    } catch {
+      /* fuera de rango */
+    }
+  }, [ms, t, pos, state.durationMs]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (!keepAlive) return;
     if (!audioRef.current) {

@@ -3,8 +3,8 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
 
-// Hosts de Spotify que NUNCA deben pasar por la caché del service worker.
-const SPOTIFY_HOSTS = /^https:\/\/(api\.spotify\.com|accounts\.spotify\.com|sdk\.scdn\.co)\//;
+// Servicios externos que NUNCA deben pasar por la caché del service worker.
+const EXTERNAL = /^https:\/\/([\w-]+\.)*(googleapis\.com|youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com)\//;
 
 export default defineConfig({
   define: {
@@ -19,7 +19,7 @@ export default defineConfig({
       manifest: {
         name: 'Onda — tu música',
         short_name: 'Onda',
-        description: 'Reproductor y mando para tu cuenta de Spotify Premium.',
+        description: 'Tu música de YouTube con favoritos, listas y tu propio resumen anual.',
         lang: 'es',
         start_url: '/',
         scope: '/',
@@ -40,8 +40,8 @@ export default defineConfig({
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         runtimeCaching: [
-          // Spotify: siempre red, jamás caché.
-          { urlPattern: SPOTIFY_HOSTS, handler: 'NetworkOnly' },
+          // YouTube / Google: siempre red, jamás caché.
+          { urlPattern: EXTERNAL, handler: 'NetworkOnly' },
         ],
       },
     }),

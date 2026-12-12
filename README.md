@@ -1,29 +1,39 @@
 # Onda
 
-Reproductor y mando para Spotify Premium. Funciona en el navegador y se instala como app (PWA)
-en PC (Chrome/Edge), Android e iPhone/iPad.
+Tu música de YouTube en una app instalable (PWA) para PC, Android e iPhone, con favoritos, listas,
+historial y **Tu Onda**: tu propio resumen anual de escuchas.
 
-- **Este dispositivo**: la música suena dentro de la app (Web Playback SDK).
-- **Modo mando**: la app controla la app oficial de Spotify (móvil, PC, altavoces…). Recomendado en iPhone.
-- Canción y controles en la pantalla de bloqueo y en las teclas multimedia del PC (Media Session API).
+- Busca canciones (o pega un enlace de YouTube / YouTube Music) y escúchalas con el reproductor oficial de YouTube.
+- Favoritos ♥, listas propias, historial y cola.
+- **Tu Onda**: minutos escuchados, top canciones y artistas, a qué hora escuchas, rachas, tu "perfil" musical
+  y una historia a pantalla completa con imagen para compartir. Por año, por mes o desde el principio.
+- Teclas multimedia del PC y controles del sistema (Media Session API).
 - Aviso de "Hay una versión nueva" con botón **Actualizar** cuando se publica una versión.
+
+> Los datos (favoritos, listas, estadísticas) se guardan **en cada dispositivo**. Para pasarlos a otro:
+> Ajustes → Exportar copia / Importar copia.
+
+## Limitaciones (de YouTube, no de la app)
+
+- El vídeo tiene que verse en pantalla mientras suena (condiciones de la API de YouTube), mínimo 200×200 px.
+- En el móvil la música se para al bloquear la pantalla o cambiar de app.
+- Algunos vídeos oficiales no permiten reproducirse fuera de YouTube: la app los salta sola. La búsqueda ya filtra los que sí se pueden.
+- Cupo gratis: 10.000 unidades al día ≈ **100 búsquedas nuevas al día**. Las búsquedas se guardan 7 días, así que repetirlas no gasta.
+
+## Conseguir la API key de YouTube (gratis)
+
+1. Entra en <https://console.cloud.google.com/> y crea un proyecto (por ejemplo `onda`).
+2. **APIs y servicios → Biblioteca** → busca **YouTube Data API v3** → **Habilitar**.
+3. **APIs y servicios → Credenciales → Crear credenciales → Clave de API**.
+4. Edita la clave y restríngela:
+   - *Restricciones de aplicación*: **Sitios web** → `https://TU-PROYECTO.vercel.app/*` y `http://127.0.0.1:5173/*`
+   - *Restricciones de API*: solo **YouTube Data API v3**.
 
 ## Puesta en marcha (local)
 
-1. Crea una app en <https://developer.spotify.com/dashboard> (marca **Web API** y **Web Playback SDK**).
-2. En *Settings → Redirect URIs* añade **las dos**:
-   - `http://127.0.0.1:5173/callback` (local)
-   - `https://TU-PROYECTO.vercel.app/callback` (producción)
-3. Copia `.env.example` a `.env` y pon tu Client ID:
-   ```
-   VITE_SPOTIFY_CLIENT_ID=tu_client_id
-   ```
-   (Si no lo pones, la pantalla de login te pedirá el Client ID y lo guarda en el navegador.)
-4. `npm install` y `npm run dev` → abre <http://127.0.0.1:5173> (Spotify no acepta `localhost`, usa `127.0.0.1`).
-
-La redirect URI se calcula sola: `window.location.origin + '/callback'`.
-
-## Scripts
+1. Copia `.env.example` a `.env` y pon la clave: `VITE_YOUTUBE_API_KEY=AIza…`
+   (si no la pones, la app te la pide en pantalla y la guarda en el navegador).
+2. `npm install` y `npm run dev` → <http://127.0.0.1:5173>
 
 | Comando | Qué hace |
 | --- | --- |
@@ -34,43 +44,33 @@ La redirect URI se calcula sola: `window.location.origin + '/callback'`.
 
 ## Versión y actualizaciones
 
-La versión que se ve en **Ajustes** sale de `package.json`. Para publicar una versión nueva:
+La versión que se ve en **Ajustes** sale de `package.json`. Para publicar una nueva:
 
 ```
 npm version patch
 git push --follow-tags
 ```
 
-Los usuarios con la app abierta verán el aviso **Hay una versión nueva → Actualizar**.
-
-El service worker solo guarda en caché los archivos de la app (HTML, CSS, JS, iconos).
-Las llamadas a `api.spotify.com`, `accounts.spotify.com` y `sdk.scdn.co` van siempre a la red.
+El service worker solo guarda en caché los archivos de la app (HTML, CSS, JS, iconos). Las llamadas a
+YouTube y Google (`googleapis.com`, `youtube.com`, `ytimg.com`…) van siempre a la red.
 
 ## Despliegue en Vercel
 
-Cada `git push` a `main` se publica solo (ver pasos en la sección siguiente). `vercel.json` ya redirige
-todas las rutas (incluida `/callback`) a `index.html`. GitHub Actions ejecuta `npm run build` en cada push
-para detectar errores antes de publicar.
+El repo está conectado a Vercel: cada `git push` a `main` se publica solo. GitHub Actions ejecuta
+`npm run build` en cada push para detectar errores antes. `vercel.json` manda todas las rutas a `index.html`.
 
-1. Entra en <https://vercel.com> con tu cuenta de GitHub.
-2. **Add New… → Project** → *Import Git Repository*. Si no aparece el repo privado, pulsa
-   **Adjust GitHub App Permissions** y dale acceso a ese repositorio.
-3. Framework: **Vite** (lo detecta solo). Build: `npm run build`. Output: `dist`.
-4. En **Environment Variables** añade `VITE_SPOTIFY_CLIENT_ID` con tu Client ID.
-5. **Deploy**. Apunta la URL (`https://TU-PROYECTO.vercel.app`) y añade
-   `https://TU-PROYECTO.vercel.app/callback` en las Redirect URIs del dashboard de Spotify.
-6. Listo: cada push a `main` despliega a producción; las otras ramas generan una URL de prueba.
+Para cambiar la API key en producción: Vercel → proyecto → **Settings → Environment Variables** →
+`VITE_YOUTUBE_API_KEY` → guarda y haz **Redeploy**.
+
+Si montas el proyecto desde cero: <https://vercel.com> → *Add New → Project* → importa el repo
+(si no aparece, *Adjust GitHub App Permissions*) → añade `VITE_YOUTUBE_API_KEY` → **Deploy**.
 
 ## Instalar la app
 
-- **PC (Chrome/Edge) y Android**: botón **Instalar app** en Ajustes (o el icono de instalar de la barra de direcciones).
-- **iPhone/iPad**: abre la web en Safari → **Compartir** → **Añadir a pantalla de inicio**.
-
-En iPhone, Safari puede cortar el audio de las webs en segundo plano. Si pasa, la app ofrece cambiar al
-**modo mando**.
+- **PC (Chrome/Edge) y Android**: botón **Instalar app** (arriba o en Ajustes).
+- **iPhone/iPad**: Safari → **Compartir** → **Añadir a pantalla de inicio**.
 
 ## Dar acceso a otra persona
 
-1. **GitHub → Settings → Collaborators** (en el repositorio): *Add people* para que pueda **ver o modificar el código**.
-2. **Spotify Dashboard → tu app → User Management**: añade su nombre y el email de su cuenta de Spotify
-   para que pueda **usar la app**. En modo desarrollo el máximo es **5 usuarios**, y cada uno necesita **Spotify Premium**.
+1. **Para usar la app**: pásale el enlace de Vercel. No necesita cuenta.
+2. **Para ver o modificar el código**: GitHub → el repositorio → **Settings → Collaborators** → *Add people*.

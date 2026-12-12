@@ -1,35 +1,34 @@
-import { useEffect, useState } from 'react';
-import type { Playback } from '../hooks/usePlayback';
-import { artists, cover, fmtTime } from '../lib/format';
-import { DevicesIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, VolumeIcon } from './Icons';
+import { useState } from 'react';
+import type { Player } from '../hooks/usePlayer';
+import { library, favoritesStore, useStore } from '../lib/store';
+import { fmtTime } from '../lib/format';
+import { HeartIcon, HeartOutlineIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, ShuffleIcon, VolumeIcon } from './Icons';
 
-export function PlayerBar({ pb, onDevices }: { pb: Playback; onDevices: () => void }) {
-  const { state, controls } = pb;
-  const item = state?.item;
-  const [now, setNow] = useState(Date.now());
+export function PlayerBar({ player }: { player: Player }) {
+  const { state, controls } = player;
+  const t = state.current;
+  const favs = useStore(favoritesStore);
+  const fav = !!t && favs.some((f) => f.id === t.id);
   const [dragging, setDragging] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!state?.is_playing) return;
-    const id = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(id);
-  }, [state?.is_playing]);
-
-  const progress = item
-    ? Math.min(item.duration_ms, (state?.progress_ms ?? 0) + (state?.is_playing ? now - state.timestamp : 0))
-    : 0;
-  const shown = dragging ?? progress;
+  const shown = dragging ?? state.positionMs;
+  const commit = () => {
+    if (dragging != null) controls.seek(dragging);
+    setDragging(null);
+  };
 
   return (
     <footer className="player">
       <div className="now">
-        {item ? (
+        {t ? (
           <>
-            <img src={cover(item.album.images, true)} alt="" width={52} height={52} />
+            <img src={t.thumb} alt="" width={64} height={48} />
             <div className="now-text">
-              <span className="track-name">{item.name}</span>
-              <span className="track-artist">{artists(item.artists)}</span>
+              <span className="track-name">{t.title}</span>
+              <span className="track-artist">{t.artist}</span>
             </div>
+            <button className={`icon-btn sm ${fav ? 'fav' : ''}`} onClick={() => library.toggleFav(t)} aria-label="Favorito">
+              {fav ? <HeartIcon size={20} /> : <HeartOutlineIcon size={20} />}
+            </button>
           </>
         ) : (
           <span className="muted">Nada sonando</span>
@@ -38,13 +37,16 @@ export function PlayerBar({ pb, onDevices }: { pb: Playback; onDevices: () => vo
 
       <div className="center">
         <div className="buttons">
-          <button className="icon-btn" onClick={() => void controls.previous()} aria-label="Anterior">
+          <button className={`icon-btn ${state.shuffle ? 'on' : ''}`} onClick={controls.toggleShuffle} aria-label="Aleatorio" aria-pressed={state.shuffle}>
+            <ShuffleIcon size={20} />
+          </button>
+          <button className="icon-btn" onClick={controls.previous} aria-label="Anterior">
             <PrevIcon />
           </button>
-          <button className="icon-btn play" onClick={() => void controls.togglePlay()} aria-label={state?.is_playing ? 'Pausa' : 'Reproducir'}>
-            {state?.is_playing ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
+          <button className="icon-btn play" onClick={controls.togglePlay} aria-label={state.isPlaying ? 'Pausa' : 'Reproducir'} disabled={!t}>
+            {state.isPlaying ? <PauseIcon size={28} /> : <PlayIcon size={28} />}
           </button>
-          <button className="icon-btn" onClick={() => void controls.next()} aria-label="Siguiente">
+          <button className="icon-btn" onClick={controls.next} aria-label="Siguiente">
             <NextIcon />
           </button>
         </div>
@@ -53,39 +55,22 @@ export function PlayerBar({ pb, onDevices }: { pb: Playback; onDevices: () => vo
           <input
             type="range"
             min={0}
-            max={item?.duration_ms ?? 1}
-            value={shown}
-            disabled={!item}
+            max={state.durationMs || 1}
+            value={Math.min(shown, state.durationMs || 1)}
+            disabled={!t}
             onChange={(e) => setDragging(Number(e.target.value))}
-            onPointerUp={() => {
-              if (dragging != null) void controls.seek(dragging);
-              setDragging(null);
-            }}
-            onKeyUp={() => {
-              if (dragging != null) void controls.seek(dragging);
-              setDragging(null);
-            }}
+            onPointerUp={commit}
+            onKeyUp={commit}
             aria-label="Posición"
           />
-          <span>{fmtTime(item?.duration_ms ?? 0)}</span>
+          <span>{fmtTime(state.durationMs)}</span>
         </div>
       </div>
 
       <div className="side">
-        <button className="device-btn" onClick={onDevices} title="Elegir dispositivo">
-          <DevicesIcon size={20} />
-          <span>{state?.device?.name ?? 'Dispositivos'}</span>
-        </button>
         <label className="volume">
           <VolumeIcon size={20} />
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={state?.device?.volume_percent ?? 80}
-            onChange={(e) => void controls.setVolume(Number(e.target.value))}
-            aria-label="Volumen"
-          />
+          <input type="range" min={0} max={100} value={state.volume} onChange={(e) => controls.setVolume(Number(e.target.value))} aria-label="Volumen" />
         </label>
       </div>
     </footer>
