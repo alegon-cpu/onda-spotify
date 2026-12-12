@@ -836,3 +836,12 @@ body { background: var(--bg); }
   .np-body { align-items: center; }
   .np-titles h2 { font-size: 40px; }
 }
+
+/* ---- Aviso de versión nueva (por delante de todo) ---- */
+.update-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgb(8 6 20 / .72); backdrop-filter: blur(10px); animation: fadein .25s; }
+.update-card { width: min(360px, 100%); text-align: center; padding: 28px 24px 24px; border-radius: 22px; background: rgb(30 27 54 / .96); border: 1px solid rgb(255 255 255 / .1); box-shadow: 0 30px 80px rgb(0 0 0 / .6); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.update-card h2 { margin: 6px 0 0; font-size: 22px; }
+.update-card p { margin: 0 0 8px; color: var(--muted); line-height: 1.45; }
+.update-ring { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent-2) var(--p), rgb(255 255 255 / .1) 0); transition: background .9s linear; }
+.update-ring span { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: rgb(30 27 54); font-size: 22px; font-weight: 800; }
+:root.lite .update-overlay { backdrop-filter: none; background: rgb(8 6 20 / .9); }

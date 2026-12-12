@@ -23,7 +23,7 @@ interface Store<T> {
 
 const CHUNK = 700_000;
 const MAX_PLAYS_UP = 5000;
-const PREF_KEYS = ['onda.shuffle', 'onda.repeat', 'onda.volume', 'onda.panel', 'onda.libSort', 'onda.libView'];
+const PREF_KEYS = ['onda.shuffle', 'onda.repeat', 'onda.volume', 'onda.panel', 'onda.libSort', 'onda.libView', 'onda.session'];
 
 const DEVICE = (() => {
   let d = localStorage.getItem('onda.device');
@@ -143,6 +143,11 @@ function apply<T>(part: Part, v: T) {
   applying = true;
   try {
     DEFS[part].store.set(v);
+    if (part === 'prefs') {
+      localStorage.setItem('onda.sync.prefs', JSON.stringify(prefsStore.get()));
+      // el reproductor recoge aleatorio, repetir y la última canción
+      window.dispatchEvent(new Event('onda:prefs-remote'));
+    }
   } finally {
     applying = false;
   }
@@ -262,6 +267,17 @@ export function startSync(db: Firestore, fs: FS, uid: string) {
   };
   const onVis = () => document.visibilityState === 'hidden' && flushPrefs();
   document.addEventListener('visibilitychange', onVis);
+  // Al cambiar aleatorio o repetir se guarda enseguida
+  let prefTimer = 0;
+  const onPrefs = () => {
+    clearTimeout(prefTimer);
+    prefTimer = window.setTimeout(flushPrefs, 2000);
+  };
+  window.addEventListener('onda:prefs', onPrefs);
+  stops.push(() => {
+    clearTimeout(prefTimer);
+    window.removeEventListener('onda:prefs', onPrefs);
+  });
   const iv = window.setInterval(flushPrefs, 60_000);
   stops.push(() => {
     document.removeEventListener('visibilitychange', onVis);

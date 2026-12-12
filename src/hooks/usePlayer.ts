@@ -32,6 +32,24 @@ export const position = {
 };
 export const usePosition = () => useSyncExternalStore(position.subscribe, position.get);
 
+/** Lo que sonaba al cerrar (cola, canción y segundo) para seguir al volver a abrir. */
+const SESSION_KEY = 'onda.session';
+interface SavedSession {
+  queue: Track[];
+  index: number;
+  pos: number;
+  source: string;
+}
+function readSession(): SavedSession | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null') as SavedSession | null;
+    if (!v || !Array.isArray(v.queue) || !v.queue[v.index]) return null;
+    return v;
+  } catch {
+    return null;
+  }
+}
+
 export interface PlayerState {
   queue: Track[];
   index: number;
@@ -60,10 +78,13 @@ function shuffled<T>(a: T[]) {
 
 export function usePlayer(hostId: string) {
   const playerRef = useRef<YTPlayer | null>(null);
-  const [queue, setQueue] = useState<Track[]>([]);
-  const [index, setIndex] = useState(-1);
+  const [saved] = useState(readSession);
+  const [queue, setQueue] = useState<Track[]>(() => saved?.queue ?? []);
+  const [index, setIndex] = useState(() => saved?.index ?? -1);
+  /** canción recuperada que aún no se ha cargado en el reproductor: empieza en este segundo */
+  const resumeAt = useRef<number | null>(saved ? saved.pos : null);
   const [isPlaying, setPlaying] = useState(false);
-  const [durationMs, setDur] = useState(0);
+  const [durationMs, setDur] = useState(() => (saved ? saved.queue[saved.index].durationMs : 0));
   const [volume, setVol] = useState(() => Math.min(MAX_VOLUME, Number(localStorage.getItem('onda.volume') ?? 80)));
   const [shuffle, setShuffle] = useState(() => localStorage.getItem('onda.shuffle') === '1');
   const [ready, setReady] = useState(false);
@@ -74,9 +95,12 @@ export function usePlayer(hostId: string) {
     const r = localStorage.getItem('onda.repeat');
     return r === 'all' || r === 'one' ? r : 'off';
   });
-  useEffect(() => localStorage.setItem('onda.shuffle', shuffle ? '1' : '0'), [shuffle]);
-  useEffect(() => localStorage.setItem('onda.repeat', repeat), [repeat]);
-  const [source, setSource] = useState('');
+  useEffect(() => {
+    localStorage.setItem('onda.shuffle', shuffle ? '1' : '0');
+    localStorage.setItem('onda.repeat', repeat);
+    window.dispatchEvent(new Event('onda:prefs'));
+  }, [shuffle, repeat]);
+  const [source, setSource] = useState(() => saved?.source ?? '');
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
   const goSeq = useRef(0);
@@ -109,6 +133,59 @@ export function usePlayer(hostId: string) {
   }, []);
 
   const current = index >= 0 ? (queue[index] ?? null) : null;
+
+  // Al abrir: la barra enseña el punto donde se dejó la canción
+  useState(() => saved && position.set(saved.pos));
+
+  // Llegan de tu cuenta (p. ej. al entrar en un aparato nuevo): aleatorio, repetir y, si no suena nada, la última canción
+  useEffect(() => {
+    const onRemote = () => {
+      setShuffle(localStorage.getItem('onda.shuffle') === '1');
+      const r = localStorage.getItem('onda.repeat');
+      setRepeat(r === 'all' || r === 'one' ? r : 'off');
+      if (s.current.index >= 0) return;
+      const ses = readSession();
+      if (!ses) return;
+      setQueue(ses.queue);
+      s.current.queue = ses.queue;
+      setIndex(ses.index);
+      setSource(ses.source);
+      setDur(ses.queue[ses.index].durationMs);
+      position.set(ses.pos);
+      resumeAt.current = ses.pos;
+    };
+    window.addEventListener('onda:prefs-remote', onRemote);
+    return () => window.removeEventListener('onda:prefs-remote', onRemote);
+  }, []);
+
+  // Guardar lo que suena (cola, canción y segundo) para la próxima vez
+  useEffect(() => {
+    const save = () => {
+      if (index < 0 || !queue[index]) return localStorage.removeItem(SESSION_KEY);
+      // Solo un trozo de la cola alrededor de la canción, para no llenar el almacenamiento
+      const from = Math.max(0, index - 50);
+      const q = queue.slice(from, index + 150);
+      try {
+        localStorage.setItem(SESSION_KEY, JSON.stringify({ queue: q, index: index - from, pos: Math.round(position.get()), source }));
+      } catch {
+        /* lleno */
+      }
+    };
+    save();
+    let last = 0;
+    const unsub = position.subscribe(() => {
+      const now = Date.now();
+      if (now - last > 5000) {
+        last = now;
+        save();
+      }
+    });
+    window.addEventListener('pagehide', save);
+    return () => {
+      unsub();
+      window.removeEventListener('pagehide', save);
+    };
+  }, [queue, index, source]);
   const s = useRef({ queue, index, current });
   s.current = { queue, index, current };
 
@@ -121,7 +198,8 @@ export function usePlayer(hostId: string) {
   }, []);
 
   const go = useCallback(
-    async (i: number, q = s.current.queue) => {
+    async (i: number, q = s.current.queue, startMs = 0) => {
+      resumeAt.current = null;
       flushListen();
       listen.current = null;
       const t = q[i];
@@ -131,7 +209,7 @@ export function usePlayer(hostId: string) {
       }
       const my = ++goSeq.current;
       setIndex(i);
-      position.set(0);
+      position.set(startMs);
       setDur(t.durationMs);
       setError(null);
       let ready = t;
@@ -151,7 +229,7 @@ export function usePlayer(hostId: string) {
         s.current.queue = s.current.queue.map((x, k) => (k === i ? ready : x));
       }
       setLoading(false);
-      playerRef.current?.loadVideoById(ready.id);
+      playerRef.current?.loadVideoById(ready.id, startMs ? startMs / 1000 : undefined);
       window.setTimeout(() => my === goSeq.current && prefetch(s.current.queue, i), 2500);
       // Tempo de la canción para el visualizador
       setBpm(ready.bpm || 110);
@@ -316,10 +394,12 @@ export function usePlayer(hostId: string) {
       const more = await radioFor(t).catch(() => []);
       controls.playList([t, ...more]);
     },
-    play: () => playerRef.current?.playVideo(),
+    play: () => (resumeAt.current != null ? void go(s.current.index, s.current.queue, resumeAt.current) : playerRef.current?.playVideo()),
     pause: () => playerRef.current?.pauseVideo(),
     togglePlay: () => {
       if (!s.current.current || loading) return;
+      // Canción recuperada de la última vez: se carga ahora, desde donde se dejó
+      if (resumeAt.current != null) return void go(s.current.index, s.current.queue, resumeAt.current);
       if (isPlaying) playerRef.current?.pauseVideo();
       else playerRef.current?.playVideo();
     },
@@ -332,6 +412,7 @@ export function usePlayer(hostId: string) {
     },
     seek: (ms: number) => {
       position.set(ms);
+      if (resumeAt.current != null) return void (resumeAt.current = ms);
       playerRef.current?.seekTo(ms / 1000, true);
     },
     setVolume: (v: number) => {

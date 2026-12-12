@@ -1,7 +1,7 @@
 // Carga de la YouTube IFrame Player API (reproductor oficial incrustado).
 export interface YTPlayer {
-  loadVideoById(id: string): void;
-  cueVideoById(id: string): void;
+  loadVideoById(id: string, startSeconds?: number): void;
+  cueVideoById(id: string, startSeconds?: number): void;
   playVideo(): void;
   pauseVideo(): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
