@@ -31,9 +31,16 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Música en segundo plano, notificación y pantalla de bloqueo
+        registerPlugin(OndaMediaPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         enableAdblock();
+        // Android 13+: permiso para enseñar la canción en la barra de notificaciones
+        if (android.os.Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 7);
+        }
     }
 
     private void enableAdblock() {

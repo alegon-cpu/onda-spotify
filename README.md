@@ -32,7 +32,7 @@ Funciones:
 ## Limitaciones (de YouTube, no de la app)
 
 - El vídeo tiene que verse en pantalla mientras suena (condiciones de la API de YouTube), mínimo 200×200 px.
-- En el móvil la música se para al bloquear la pantalla o cambiar de app.
+- En la app de Android (1.6.0 o posterior) la música sigue con la app cerrada o la pantalla bloqueada, con controles en la barra de notificaciones y en la pantalla de bloqueo. En el navegador del móvil se para al cambiar de app.
 - Algunos vídeos oficiales no permiten reproducirse fuera de YouTube: la app los salta sola. La búsqueda ya filtra los que sí se pueden.
 - Cupo gratuito: 10.000 unidades al día, unas 100 canciones nuevas al día (cada canción del catálogo se busca en
   YouTube la primera vez que suena; después queda guardada y no gasta). Buscar y explorar con Deezer no gasta cupo.

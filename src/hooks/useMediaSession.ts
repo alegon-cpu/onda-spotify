@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { position, type Player } from './usePlayer';
+import { nativeMedia, nativeStop, nativeUpdate, onNativeAction } from '../lib/nativeMedia';
 
 /**
  * Audio silencioso en bucle. El navegador solo muestra la canción en la pantalla de
@@ -20,6 +21,8 @@ function makeSilentWav(seconds = 5, rate = 8000) {
 }
 
 export function useMediaSession(player: Player, keepAlive: boolean) {
+  useNativeMedia(player);
+  if (nativeMedia) keepAlive = false; // la app de Android ya mantiene viva la música
   const { state, controls } = player;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const ms = 'mediaSession' in navigator ? navigator.mediaSession : null;
@@ -103,4 +106,51 @@ export function useMediaSession(player: Player, keepAlive: boolean) {
   }, [playing, keepAlive]);
 
   useEffect(() => () => audioRef.current?.pause(), []);
+}
+
+/** App de Android: canción, estado y posición a la notificación; sus botones, al reproductor. */
+function useNativeMedia(player: Player) {
+  const { state, controls } = player;
+  const ctrl = useRef(controls);
+  ctrl.current = controls;
+
+  useEffect(() => {
+    onNativeAction((action, ms) => {
+      const c = ctrl.current;
+      if (action === 'play') c.play();
+      else if (action === 'pause') c.pause();
+      else if (action === 'next') c.next();
+      else if (action === 'previous') c.previous();
+      else if (action === 'seekto' && ms != null) c.seek(ms);
+    });
+  }, []);
+
+  const t = state.current;
+  const playing = state.isPlaying || state.loading;
+  const dur = state.durationMs;
+  useEffect(() => {
+    if (!nativeMedia) return;
+    if (!t) return nativeStop();
+    const send = () =>
+      nativeUpdate({
+        title: t.title,
+        artist: t.artist,
+        album: t.album ?? 'Onda',
+        artwork: t.cover || `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`,
+        playing,
+        durationMs: dur || t.durationMs || 0,
+        positionMs: Math.round(position.get()),
+      });
+    send();
+    // la barra de la notificación avanza sola; se corrige si se salta a otro punto
+    let last = position.get();
+    let lastAt = Date.now();
+    return position.subscribe(() => {
+      const p = position.get();
+      const expected = last + (playing ? Date.now() - lastAt : 0);
+      if (Math.abs(p - expected) > 3000) send();
+      last = p;
+      lastAt = Date.now();
+    });
+  }, [t, playing, dur]);
 }
