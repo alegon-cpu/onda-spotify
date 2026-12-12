@@ -3,6 +3,33 @@ import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { settingsStore, useStore } from '../lib/store';
 
 /**
+ * Espectro real: en la app de PC, el reproductor de YouTube mide las frecuencias del vídeo
+ * (desktop/yt-spectrum.js) y las manda aquí. Si no llegan, se usa la animación por ritmo.
+ */
+const spectrum = { bands: [] as number[], at: 0 };
+if (typeof window !== 'undefined') {
+  window.addEventListener('message', (e) => {
+    const d = e.data as { onda?: string; bands?: number[] } | null;
+    if (!d || d.onda !== 'spectrum' || !Array.isArray(d.bands)) return;
+    if (!/^https:\/\/(www\.)?(youtube\.com|youtube-nocookie\.com)$/.test(e.origin)) return;
+    spectrum.bands = d.bands;
+    spectrum.at = performance.now();
+  });
+}
+
+/** Nivel 0..1 de la barra i (de n) a partir de las bandas reales. */
+function realLevel(i: number, n: number) {
+  const b = spectrum.bands;
+  const a = Math.floor((i / n) * b.length);
+  const z = Math.max(a + 1, Math.floor(((i + 1) / n) * b.length));
+  let sum = 0;
+  for (let k = a; k < z; k++) sum += b[k];
+  const v = sum / (z - a) / 255;
+  // los agudos llegan más flojos: se compensan un poco, y se da contraste
+  return Math.min(1, Math.pow(v * (1 + (i / n) * 0.35), 1.6) * 1.15);
+}
+
+/**
  * Visualizador animado. El audio sale del reproductor de YouTube (otro dominio), así que el
  * navegador no deja leer las frecuencias reales: el movimiento se sincroniza con el tempo (BPM)
  * de la canción y con su posición, imitando un analizador de espectro.
@@ -52,12 +79,17 @@ export function Visualizer({ bars = 48, height = 64, className = '' }: { bars?: 
         const n1 = Math.sin(tSec * (1.7 + f * 6) + i * 1.3 + seed) * 0.5 + 0.5;
         const n2 = Math.sin(tSec * (3.1 + f * 9) + i * 0.7 + seed * 0.3) * 0.5 + 0.5;
         const body = 0.25 + 0.75 * Math.pow(1 - f, 1.3); // más energía en graves
-        let target = L.playing
+        const real = L.playing && now - spectrum.at < 300;
+        let target = real
+          ? 0.02 + realLevel(i, bars)
+          : L.playing
           ? body * (0.35 * n1 + 0.25 * n2) + kick * (1 - f) * 0.55 + half * f * 0.6 + 0.04
           : 0.03;
         target = Math.min(1, target);
         // subida rápida, caída suave (como un analizador real)
-        levels[i] = target > levels[i] ? levels[i] + (target - levels[i]) * 0.5 : levels[i] + (target - levels[i]) * 0.12;
+        levels[i] = target > levels[i]
+          ? levels[i] + (target - levels[i]) * (real ? 0.7 : 0.5)
+          : levels[i] + (target - levels[i]) * (real ? 0.18 : 0.12);
       }
 
       const a1 = accent.getPropertyValue('--accent').trim() || '#8b5cf6';

@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { InstallButton } from '../components/InstallSection';
 import { clearCaches, clearHistory, exportData, favoritesStore, importData, playlistsStore, playsStore, settingsStore, updateSettings, useStore } from '../lib/store';
 import { apiKeyFromEnv } from '../lib/youtube';
-import { isIOS, isMobile, isStandalone } from '../lib/device';
+import { desktop, isDesktopApp, isIOS, isMobile, isStandalone } from '../lib/device';
 import { buildHome } from '../lib/recs';
 import type { Accent, Visualizer as VisualizerKind } from '../lib/types';
 import { Visualizer } from '../components/Visualizer';
@@ -93,7 +93,7 @@ export function SettingsView() {
         <Row title="Colores según la portada" desc="Las cabeceras y la pantalla Reproduciendo toman el color de la canción.">
           <Toggle label="Colores dinámicos" checked={s.dynamicColor} onChange={(v) => updateSettings({ dynamicColor: v })} />
         </Row>
-        <Row title="Visualizador" desc="Barras que se mueven al ritmo de la canción.">
+        <Row title="Visualizador" desc={isDesktopApp ? 'Reacciona al sonido real de la canción.' : 'Barras que se mueven al ritmo de la canción.'}>
           <div className="seg">
             {(['barras', 'onda', 'off'] as VisualizerKind[]).map((v) => (
               <button key={v} className={s.visualizer === v ? 'on' : ''} onClick={() => updateSettings({ visualizer: v })}>
@@ -123,6 +123,11 @@ export function SettingsView() {
         <Row title="Controles del sistema" desc="Teclas multimedia del PC y controles de la pantalla de bloqueo.">
           <Toggle label="Controles del sistema" checked={s.lockScreenControls} onChange={(v) => updateSettings({ lockScreenControls: v })} />
         </Row>
+        {desktop?.discord && (
+          <Row title="Mostrar en Discord" desc="Tu perfil de Discord enseña la canción que suena, con portada y tiempo. Necesita Discord abierto.">
+            <Toggle label="Mostrar en Discord" checked={s.discord !== false} onChange={(v) => updateSettings({ discord: v })} />
+          </Row>
+        )}
         {isMobile && (
           <p className="muted small note">
             En el móvil, YouTube para la música al bloquear la pantalla o cambiar de app. {isIOS && 'En iPhone, instálala en la pantalla de inicio para la mejor experiencia.'}

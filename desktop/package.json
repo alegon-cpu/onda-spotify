@@ -1,7 +1,7 @@
 {
   "name": "onda-desktop",
   "productName": "Onda",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Onda para PC",
   "main": "main.cjs",
@@ -10,7 +10,8 @@
     "dist": "electron-builder --win"
   },
   "dependencies": {
-    "@ghostery/adblocker-electron": "^2.20.3"
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "@xhayper/discord-rpc": "^1.5.1"
   },
   "devDependencies": {
     "electron": "^45.7.0",
@@ -28,7 +29,9 @@
       "yt-preload.cjs",
       "yt-adblock.js",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "yt-spectrum.js",
+      "discord.cjs"
     ],
     "win": {
       "target": [

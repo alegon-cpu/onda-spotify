@@ -49,6 +49,8 @@ export interface Settings {
   compact: boolean;
   greetingName: string;
   showExplicitHint: boolean;
+  /** App de PC: mostrar en Discord lo que suena */
+  discord: boolean;
 }
 
 /** Clave estable para comparar canciones aunque aún no tengan vídeo. */

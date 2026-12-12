@@ -1,0 +1,84 @@
+// Gráfica de sonido real (solo app de PC): mide las frecuencias del vídeo de YouTube que suena
+// y se las pasa a la ventana de Onda, que las dibuja. Si algo falla, Onda vuelve a la animación
+// por ritmo, así que nunca deja la música sin sonido.
+(function () {
+  if (!/(^|\.)(youtube\.com|youtube-nocookie\.com)$/.test(location.hostname)) return;
+  if (window === window.top || window.__ondaSpectrum) return;
+  window.__ondaSpectrum = true;
+
+  var BINS = 64;
+  var ctx = null;
+  var analyser = null;
+  var data = null;
+  var hooked = typeof WeakSet === 'function' ? new WeakSet() : null;
+  var timer = 0;
+
+  function hook(video) {
+    if (!video || (hooked && hooked.has(video))) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      var go = function () {
+        if (ctx.state !== 'running' || (hooked && hooked.has(video))) return;
+        // Una vez conectado, el sonido pasa por este AudioContext: solo se hace si está en marcha.
+        var src = ctx.createMediaElementSource(video);
+        analyser = analyser || ctx.createAnalyser();
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0.55;
+        src.connect(analyser);
+        // Chrome no aplica el volumen del vídeo al sonido que pasa por Web Audio: se copia aquí.
+        var gain = ctx.createGain();
+        var sync = function () {
+          gain.gain.value = video.muted ? 0 : video.volume;
+        };
+        sync();
+        video.addEventListener('volumechange', sync);
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        data = new Uint8Array(analyser.frequencyBinCount);
+        if (hooked) hooked.add(video);
+        start();
+      };
+      if (ctx.state === 'running') go();
+      else ctx.resume().then(go, function () {});
+    } catch (e) {}
+  }
+
+  // Reparte los bins del FFT en BINS bandas con escala logarítmica (de ~40 Hz a ~16 kHz).
+  function bands() {
+    var out = new Array(BINS);
+    var n = data.length;
+    var nyq = ctx.sampleRate / 2;
+    var lo = Math.log(40), hi = Math.log(16000);
+    for (var b = 0; b < BINS; b++) {
+      var f0 = Math.exp(lo + ((hi - lo) * b) / BINS);
+      var f1 = Math.exp(lo + ((hi - lo) * (b + 1)) / BINS);
+      var i0 = Math.max(0, Math.floor((f0 / nyq) * n));
+      var i1 = Math.min(n - 1, Math.max(i0, Math.ceil((f1 / nyq) * n)));
+      var peak = 0;
+      for (var i = i0; i <= i1; i++) if (data[i] > peak) peak = data[i];
+      out[b] = peak;
+    }
+    return out;
+  }
+
+  function start() {
+    if (timer) return;
+    timer = setInterval(function () {
+      if (!analyser) return;
+      var v = document.querySelector('video');
+      if (!v || v.paused) return;
+      analyser.getByteFrequencyData(data);
+      try {
+        window.parent.postMessage({ onda: 'spectrum', bands: bands() }, '*');
+      } catch (e) {}
+    }, 33);
+  }
+
+  document.addEventListener(
+    'playing',
+    function (e) {
+      if (e.target && e.target.tagName === 'VIDEO') hook(e.target);
+    },
+    true,
+  );
+})();

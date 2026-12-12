@@ -3,6 +3,7 @@ const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron'
 const path = require('node:path');
 const fs = require('node:fs');
 const { ElectronBlocker } = require('@ghostery/adblocker-electron');
+const discord = require('./discord.cjs');
 
 const APP_URL = process.env.ONDA_URL || 'https://onda-spotify.vercel.app/';
 const APP_ORIGIN = new URL(APP_URL).origin;
@@ -12,9 +13,23 @@ app.setAppUserModelId('app.onda.desktop');
 app.userAgentFallback = `${app.userAgentFallback} OndaApp/${app.getVersion()}`;
 if (!app.requestSingleInstanceLock()) app.quit();
 
-const ytScript = fs.readFileSync(path.join(__dirname, 'yt-adblock.js'), 'utf8');
+const ytScript =
+  fs.readFileSync(path.join(__dirname, 'yt-adblock.js'), 'utf8') +
+  '\n;\n' +
+  fs.readFileSync(path.join(__dirname, 'yt-spectrum.js'), 'utf8');
 ipcMain.on('onda:yt-adblock', (e) => {
   e.returnValue = ytScript;
+});
+// La ventana de Onda pregunta si es la app (para activar el puente con el escritorio).
+ipcMain.on('onda:origin', (e) => {
+  e.returnValue = APP_ORIGIN;
+});
+// Estado del reproductor → Discord Rich Presence.
+ipcMain.on('onda:activity', (e, a) => {
+  if (new URL(e.senderFrame?.url || 'about:blank').origin === APP_ORIGIN) discord.update(a);
+});
+ipcMain.on('onda:discord-enabled', (e) => {
+  e.returnValue = discord.enabled();
 });
 
 async function enableAdblock(ses) {
@@ -101,3 +116,4 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => discord.stop());

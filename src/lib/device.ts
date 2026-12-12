@@ -24,3 +24,10 @@ export function isStandalone(): boolean {
 
 /** App de PC (.exe): ventana propia con la barra de título dibujada por la app. */
 export const isDesktopApp = isNativeApp && /Electron\//.test(ua);
+
+/** Puente con la app de PC (lo expone su preload). */
+export interface OndaDesktop {
+  discord: boolean;
+  setActivity(a: { playing: boolean; title: string; artist: string; album?: string; cover?: string; positionMs: number; durationMs: number; url?: string } | null): void;
+}
+export const desktop: OndaDesktop | undefined = (window as unknown as { ondaDesktop?: OndaDesktop }).ondaDesktop;

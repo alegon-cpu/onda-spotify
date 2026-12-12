@@ -84,6 +84,7 @@ async function matchAll(items: { title: string; artist: string; durationMs?: num
 function parseText(text: string) {
   return text
     .split(/\r?\n/)
+    .filter((l) => !l.trimStart().startsWith('#'))
     .map((l) => l.replace(/^\s*(\d+[.)]\s*|[-*•]\s+)/, '').trim())
     .filter(Boolean)
     .map((l) => {
@@ -120,7 +121,8 @@ export async function importFrom(input: string, onProgress: (done: number, total
     case 'text': {
       const items = parseText(s);
       const { tracks, unmatched } = await matchAll(items, onProgress);
-      return { name: 'Lista importada', tracks, unmatched };
+      const title = /^#\s*(.+)$/m.exec(s)?.[1].trim();
+      return { name: title || 'Lista importada', tracks, unmatched };
     }
     default:
       throw new Error('Pega un enlace de Spotify, YouTube, YouTube Music o Deezer, o una lista de canciones.');

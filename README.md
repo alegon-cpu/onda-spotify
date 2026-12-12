@@ -114,6 +114,15 @@ Las dos usan `desktop/yt-adblock.js`, un script que se mete en el reproductor de
 anuncios y, si aun así empieza uno, lo silencia y lo salta. La de PC además usa las listas de uBlock/EasyList
 (librería de Ghostery). Va contra las condiciones de YouTube y puede dejar de funcionar si YouTube cambia algo.
 
+Solo en la de PC:
+
+- **Gráfica de sonido real**: `desktop/yt-spectrum.js` mide las frecuencias del vídeo que suena y se las pasa a la
+  ventana. En la web y en Android la gráfica sigue el ritmo de la canción (el navegador no deja leer el sonido de YouTube).
+- **Discord Rich Presence**: tu perfil de Discord enseña "Escuchando Onda" con la canción, el artista, la portada y el
+  tiempo (se puede quitar en Ajustes). Necesita una aplicación de Discord: créala en
+  <https://discord.com/developers/applications> con el nombre **Onda**, sube el icono en *Rich Presence → Art Assets*
+  con la clave `onda`, y pon su *Application ID* en `desktop/discord.cjs` (`CLIENT_ID`) antes de `npm run dist`.
+
 ### PC (Windows) — `desktop/`
 
 ```

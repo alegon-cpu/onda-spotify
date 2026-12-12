@@ -4,7 +4,7 @@ import { useMediaSession } from './hooks/useMediaSession';
 import { RouterContext, useRouterState, type Tab } from './hooks/useRouter';
 import { PlayerContext } from './hooks/usePlayerContext';
 import { library, playlistsStore, favoritesStore, savedArtistsStore, settingsStore, useStore } from './lib/store';
-import { isDesktopApp, isMobile } from './lib/device';
+import { desktop, isDesktopApp, isMobile } from './lib/device';
 import { Ambient } from './components/Ambient';
 import { art } from './lib/types';
 import { accentOf } from './lib/theme';
@@ -64,6 +64,24 @@ export default function App() {
     if (!sharing) return;
     shareNowPlaying(current && player.state.isPlaying ? { title: current.title, artist: current.artist, cover: current.cover || current.thumb || '' } : null);
   }, [sharing, current, player.state.isPlaying]);
+
+  // Discord Rich Presence (solo app de PC)
+  const discordOn = !!desktop?.discord && settings.discord !== false;
+  const pos = player.state.positionMs;
+  useEffect(() => {
+    if (!desktop) return;
+    if (!discordOn || !current) return desktop.setActivity(null);
+    desktop.setActivity({
+      playing: player.state.isPlaying,
+      title: current.title,
+      artist: current.artist,
+      album: current.album,
+      cover: current.cover || current.thumb || '',
+      positionMs: pos,
+      durationMs: player.state.durationMs || current.durationMs,
+      url: current.id ? `https://www.youtube.com/watch?v=${current.id}` : undefined,
+    });
+  }, [discordOn, current, player.state.isPlaying, player.state.durationMs, pos]);
 
   // Tema
   useEffect(() => {

@@ -50,6 +50,7 @@ export const settingsStore = createStore<Settings>('onda.settings', {
   compact: false,
   greetingName: '',
   showExplicitHint: true,
+  discord: true,
 });
 export const updateSettings = (p: Partial<Settings>) => settingsStore.set((s) => ({ ...s, ...p }));
 
