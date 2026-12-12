@@ -1,0 +1,13 @@
+{
+  "appId": "app.onda.mobile",
+  "appName": "Onda",
+  "webDir": "www",
+  "server": {
+    "url": "https://onda-spotify.vercel.app",
+    "androidScheme": "https"
+  },
+  "android": {
+    "appendUserAgent": "OndaApp/1.2.0",
+    "backgroundColor": "#0b0915"
+  }
+}

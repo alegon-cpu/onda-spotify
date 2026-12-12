@@ -55,4 +55,11 @@ export interface Settings {
 export const trackKey = (t: Pick<Track, 'id' | 'dz' | 'title' | 'artist'>) =>
   t.dz ? `dz:${t.dz}` : t.id ? `yt:${t.id}` : `q:${t.artist}|${t.title}`.toLowerCase();
 
-export const art = (t: Pick<Track, 'cover' | 'thumb'>) => t.cover || t.thumb;
+/** Portada para canciones sin imagen (p. ej. importadas que aún no se han buscado). */
+export const NO_ART =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b3170"/><stop offset="1" stop-color="#7a4a6e"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><path d="M58 28v32.5a9 9 0 1 1-5-8V34l-16 4v27.5a9 9 0 1 1-5-8V33z" fill="#efeaf6" opacity=".75"/></svg>',
+  );
+
+export const art = (t: Pick<Track, 'cover' | 'thumb'>) => t.cover || t.thumb || NO_ART;

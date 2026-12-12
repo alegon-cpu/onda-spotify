@@ -1,0 +1,155 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { cloudEnabled, findByUsername, follow, unfollow, useAccount, watchFriends, type Friend } from '../lib/cloud';
+import { Avatar } from '../components/Account';
+import { usePlayerCtx } from '../hooks/usePlayerContext';
+import { useRouter } from '../hooks/useRouter';
+import { PlayIcon } from '../components/Icons';
+
+const LIVE_MS = 12 * 60 * 1000;
+
+function ago(at: number) {
+  const m = Math.round((Date.now() - at) / 60000);
+  if (m < 60) return `hace ${Math.max(1, m)} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `hace ${h} h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'ayer' : `hace ${d} días`;
+}
+
+export function FriendsView() {
+  const { status, profile } = useAccount();
+  const { go } = useRouter();
+  const { controls } = usePlayerCtx();
+  const [friends, setFriends] = useState<Friend[] | null>(null);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [addMsg, setAddMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [, tick] = useState(0);
+
+  useEffect(() => {
+    if (status !== 'in') return;
+    return watchFriends(setFriends, (e) => setError(e.message));
+  }, [status]);
+  // refresca los "hace X min"
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 60000);
+    return () => clearInterval(t);
+  }, []);
+
+  if (!cloudEnabled || status === 'off' || status === 'out')
+    return (
+      <div className="friends">
+        <h1>Amigos</h1>
+        <div className="empty-state">
+          <p>Entra en tu cuenta para añadir amigos y ver qué están escuchando.</p>
+          {cloudEnabled && (
+            <button className="btn btn-primary" onClick={() => go({ name: 'settings' })}>
+              Entrar o crear cuenta
+            </button>
+          )}
+        </div>
+      </div>
+    );
+
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    setAdding(true);
+    setAddMsg(null);
+    try {
+      const p = await findByUsername(query);
+      if (!p) setAddMsg({ ok: false, text: `No hay nadie con el usuario @${query.replace(/^@/, '')}.` });
+      else {
+        await follow(p.uid);
+        setAddMsg({ ok: true, text: `Ahora sigues a ${p.name || '@' + p.username}.` });
+        setQuery('');
+      }
+    } catch (err) {
+      setAddMsg({ ok: false, text: (err as Error).message });
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  return (
+    <div className="friends">
+      <h1>Amigos</h1>
+      {profile?.username && (
+        <p className="muted">
+          Tu usuario es <b className="strong">@{profile.username}</b>. Pásaselo a tus amigos para que te añadan.
+        </p>
+      )}
+
+      <form className="friend-add" onSubmit={add}>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="@usuario de tu amigo" aria-label="Usuario de tu amigo" maxLength={21} />
+        <button className="btn btn-primary btn-sm" disabled={adding || !query.trim()}>
+          {adding ? 'Buscando…' : 'Añadir'}
+        </button>
+      </form>
+      {addMsg && (
+        <p className={`small ${addMsg.ok ? 'ok-text' : 'error'}`} role="status">
+          {addMsg.text}
+        </p>
+      )}
+      {error && (
+        <p className="error small" role="alert">
+          {error}
+        </p>
+      )}
+
+      {friends === null ? (
+        <p className="muted">Cargando…</p>
+      ) : friends.length === 0 ? (
+        <div className="empty-state">
+          <p>Aún no sigues a nadie. Escribe el @usuario de un amigo arriba.</p>
+        </div>
+      ) : (
+        <ul className="friend-list">
+          {friends.map((f) => {
+            const np = f.share ? f.nowPlaying : null;
+            const live = np && Date.now() - np.at < LIVE_MS;
+            return (
+              <li key={f.uid} className="friend">
+                <div className="friend-avatar">
+                  <Avatar profile={f} size={52} />
+                  {live && <span className="live-dot" title="Escuchando ahora" />}
+                </div>
+                <div className="friend-text">
+                  <div className="friend-name">
+                    <b>{f.name || '@' + f.username}</b>
+                    <span className="muted small">@{f.username}</span>
+                    {f.mutual && <span className="pill">Te sigue</span>}
+                    <button
+                      className="btn btn-ghost btn-sm friend-remove"
+                      onClick={() => {
+                        if (window.confirm(`¿Dejar de seguir a ${f.name || '@' + f.username}?`)) void unfollow(f.uid);
+                      }}
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                  {np ? (
+                    <button
+                      className="friend-np"
+                      onClick={() => controls.playList([{ id: '', title: np.title, artist: np.artist, thumb: np.cover, cover: np.cover, durationMs: 0 }], 0, `Lo que escucha ${f.name}`)}
+                      title="Escuchar esta canción"
+                    >
+                      {np.cover && <img src={np.cover} alt="" />}
+                      <span className="ellipsis">
+                        {np.title} <span className="muted">de {np.artist}</span>
+                      </span>
+                      <span className="muted small friend-when">{live ? 'ahora' : ago(np.at)}</span>
+                      <PlayIcon size={16} />
+                    </button>
+                  ) : (
+                    <span className="muted small">{f.share ? 'Todavía no ha escuchado nada' : 'No comparte lo que escucha'}</span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

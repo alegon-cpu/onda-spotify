@@ -1,0 +1,19 @@
+{
+  "name": "onda-mobile",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Onda para Android",
+  "scripts": {
+    "copy-adblock": "node -e \"require('fs').mkdirSync('android/app/src/main/assets',{recursive:true});require('fs').copyFileSync('../desktop/yt-adblock.js','android/app/src/main/assets/yt-adblock.js')\"",
+    "sync": "npm run copy-adblock && cap sync android",
+    "apk": "npm run sync && cd android && gradlew.bat assembleDebug",
+    "icons": "node icons.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

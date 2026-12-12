@@ -221,3 +221,43 @@ export async function resolveTrack(t: Track): Promise<Track> {
   localStorage.setItem(RESOLVED_KEY, JSON.stringify(map));
   return { ...t, id: ids[0], thumb: t.thumb || `https://i.ytimg.com/vi/${ids[0]}/mqdefault.jpg` };
 }
+
+// ---------------- Listas de YouTube / YouTube Music ----------------
+
+/** Id de una lista de YouTube o YouTube Music ("list=PL…", "browse/VLPL…") o null. */
+export function playlistIdFromUrl(text: string): string | null {
+  try {
+    const u = new URL(text.trim());
+    if (!/(^|\.)(youtube\.com|youtu\.be)$/.test(u.hostname)) return null;
+    const list = u.searchParams.get('list') ?? u.pathname.match(/\/browse\/VL([\w-]+)/)?.[1];
+    return list || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Lee una lista pública (1 unidad de cupo por cada 50 canciones, más 1 por cada 50 para la duración). */
+export async function youtubePlaylist(listId: string, onProgress?: (n: number) => void): Promise<{ name: string; tracks: Track[] }> {
+  if (listId === 'LM' || listId === 'LL' || listId === 'WL')
+    throw new YtError('Tus "Me gusta" y "Ver más tarde" son privados: crea una lista pública o no listada con esas canciones y pega su enlace.');
+  const info = await call<{ items: { snippet: { title: string } }[] }>('playlists', { part: 'snippet', id: listId });
+  if (!info.items?.length) throw new YtError('No encuentro esa lista. Comprueba que sea pública o no listada.');
+  const ids: string[] = [];
+  let pageToken = '';
+  do {
+    const r = await call<{ nextPageToken?: string; items: { contentDetails: { videoId: string } }[] }>('playlistItems', {
+      part: 'contentDetails',
+      playlistId: listId,
+      maxResults: '50',
+      ...(pageToken ? { pageToken } : {}),
+    });
+    ids.push(...r.items.map((i) => i.contentDetails.videoId));
+    pageToken = r.nextPageToken ?? '';
+  } while (pageToken && ids.length < 1000);
+  const tracks: Track[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    tracks.push(...(await videosById(ids.slice(i, i + 50))));
+    onProgress?.(tracks.length);
+  }
+  return { name: info.items[0].snippet.title.replace(/^Album - /, ''), tracks };
+}

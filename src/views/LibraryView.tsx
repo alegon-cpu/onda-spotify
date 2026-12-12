@@ -3,7 +3,8 @@ import { favoritesStore, library, playlistsStore, playsStore, savedAlbumsStore, 
 import { art, type Track } from '../lib/types';
 import { useRouter, type Route } from '../hooks/useRouter';
 import { TrackRows } from '../components/TrackRow';
-import { HeartIcon, PlusIcon, SearchIcon } from '../components/Icons';
+import { HeartIcon, ImportIcon, PlusIcon, SearchIcon } from '../components/Icons';
+import { openImport } from '../components/ImportDialog';
 import { hueOf } from '../lib/recs';
 
 type Filter = 'all' | 'lists' | 'artists' | 'albums' | 'history';
@@ -63,6 +64,9 @@ export function LibraryView() {
     <div className="library">
       <header className="lib-head">
         <h1>Tu biblioteca</h1>
+        <button className="btn btn-ghost btn-sm" onClick={openImport}>
+          <ImportIcon size={18} /> Importar lista
+        </button>
         <button
           className="round-btn"
           onClick={() => {

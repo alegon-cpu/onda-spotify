@@ -1,0 +1,80 @@
+package app.onda.mobile;
+
+import android.os.Bundle;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import androidx.activity.EdgeToEdge;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import com.getcapacitor.Bridge;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+
+public class MainActivity extends BridgeActivity {
+
+    // Servidores de anuncios: sus peticiones se cortan.
+    private static final String[] AD_HOSTS = {
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "imasdk.googleapis.com",
+        "googletagservices.com",
+    };
+    // Rutas de anuncios dentro de youtube.com / youtube-nocookie.com.
+    private static final String[] AD_PATHS = { "/pagead/", "/api/stats/ads", "/ptracking", "/get_midroll_info", "/youtubei/v1/log_event" };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        enableAdblock();
+    }
+
+    private void enableAdblock() {
+        Bridge bridge = getBridge();
+        WebView webView = bridge.getWebView();
+
+        webView.setWebViewClient(
+            new BridgeWebViewClient(bridge) {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    if (isAd(request.getUrl().getHost(), request.getUrl().getPath())) {
+                        return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+                    }
+                    return super.shouldInterceptRequest(view, request);
+                }
+            }
+        );
+
+        // Script que quita los anuncios dentro del reproductor de YouTube (también en el iframe).
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try (InputStream in = getAssets().open("yt-adblock.js")) {
+                String script = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                Set<String> origins = new HashSet<>();
+                origins.add("https://www.youtube-nocookie.com");
+                origins.add("https://www.youtube.com");
+                origins.add("https://m.youtube.com");
+                WebViewCompat.addDocumentStartJavaScript(webView, script, origins);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private static boolean isAd(String host, String path) {
+        if (host == null) return false;
+        for (String h : AD_HOSTS) {
+            if (host.equals(h) || host.endsWith("." + h)) return true;
+        }
+        if (path != null && (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com"))) {
+            for (String p : AD_PATHS) {
+                if (path.startsWith(p)) return true;
+            }
+        }
+        return false;
+    }
+}

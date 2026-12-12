@@ -1,0 +1,33 @@
+rules_version = '2';
+// Reglas de Firestore para Onda. Pégalas en Firebase → Firestore Database → Reglas → Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Perfil público: lo ve cualquiera con cuenta; solo lo cambia su dueño.
+    match /users/{uid} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['username', 'name', 'photo', 'bio', 'share', 'nowPlaying', 'createdAt'])
+        && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 120000)
+        && (!('name' in request.resource.data) || request.resource.data.name.size() <= 40)
+        && (!('bio' in request.resource.data) || request.resource.data.bio.size() <= 120);
+      allow delete: if request.auth != null && request.auth.uid == uid;
+
+      // A quién sigues: solo tú lo cambias; tus amigos pueden comprobar si les sigues.
+      match /following/{other} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
+    // @usuario único → uid
+    match /usernames/{name} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && name.matches('^[a-z0-9_.]{3,20}$')
+        && (resource == null || resource.data.uid == request.auth.uid);
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+  }
+}

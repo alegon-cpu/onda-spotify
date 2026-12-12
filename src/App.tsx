@@ -4,14 +4,17 @@ import { useMediaSession } from './hooks/useMediaSession';
 import { RouterContext, useRouterState, type Tab } from './hooks/useRouter';
 import { PlayerContext } from './hooks/usePlayerContext';
 import { library, playlistsStore, favoritesStore, savedArtistsStore, settingsStore, useStore } from './lib/store';
-import { isMobile } from './lib/device';
+import { isDesktopApp, isMobile } from './lib/device';
+import { Ambient } from './components/Ambient';
 import { art } from './lib/types';
+import { accentOf } from './lib/theme';
 import { PlayerBar } from './components/PlayerBar';
 import { NowPlayingPanel, NowPlayingScreen } from './components/NowPlaying';
 import { VideoDock, VideoSlot } from './components/VideoDock';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { InstallButton } from './components/InstallSection';
-import { BackIcon, GearIcon, HeartIcon, HomeFillIcon, HomeIcon, LibraryIcon, PlusIcon, SearchIcon, SparkIcon } from './components/Icons';
+import { ImportDialog, openImport } from './components/ImportDialog';
+import { BackIcon, GearIcon, HeartIcon, FriendsIcon, HomeFillIcon, HomeIcon, ImportIcon, LibraryIcon, PlusIcon, SearchIcon, SparkIcon } from './components/Icons';
 import { HomeView } from './views/HomeView';
 import { SearchView } from './views/SearchView';
 import { LibraryView } from './views/LibraryView';
@@ -20,6 +23,9 @@ import { SettingsView } from './views/SettingsView';
 import { ArtistView } from './views/ArtistView';
 import { AlbumView } from './views/AlbumView';
 import { LikedView, MixView, PlaylistView } from './views/CollectionViews';
+import { FriendsView } from './views/FriendsView';
+import { shareNowPlaying, useAccount } from './lib/cloud';
+import { Avatar } from './components/Account';
 
 const TABS: { id: Tab; label: string; icon: typeof SearchIcon; active?: typeof SearchIcon }[] = [
   { id: 'home', label: 'Inicio', icon: HomeIcon, active: HomeFillIcon },
@@ -50,15 +56,24 @@ export default function App() {
   const favs = useStore(favoritesStore);
   const artists = useStore(savedArtistsStore);
   const current = player.state.current;
+  const account = useAccount();
+
+  // Lo que suena se comparte con tus amigos (si tienes cuenta y lo permites)
+  const sharing = account.status === 'in' && account.profile?.share !== false;
+  useEffect(() => {
+    if (!sharing) return;
+    shareNowPlaying(current && player.state.isPlaying ? { title: current.title, artist: current.artist, cover: current.cover || current.thumb || '' } : null);
+  }, [sharing, current, player.state.isPlaying]);
 
   // Tema
   useEffect(() => {
-    const [a, b] = ACCENT[settings.accent] ?? ACCENT.violeta;
+    const { a, b } = accentOf(settings.accent);
     const r = document.documentElement;
     r.style.setProperty('--accent', a);
     r.style.setProperty('--accent-2', b);
     r.classList.toggle('compact', settings.compact);
     r.classList.toggle('calm', settings.reduceMotion);
+    r.classList.toggle('desktop-app', isDesktopApp);
   }, [settings.accent, settings.compact, settings.reduceMotion]);
 
   // En el móvil, al empezar algo nuevo se abre la pantalla Reproduciendo (como las apps de música)
@@ -108,13 +123,28 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [go, player.controls, player.state.volume, player.state.current]);
 
-  const isTab = ['home', 'search', 'library', 'wrapped', 'settings'].includes(route.name);
+  const isTab = ['home', 'search', 'library', 'wrapped', 'settings', 'friends'].includes(route.name);
   const showPanel = !!current && panel && !full;
 
   return (
     <RouterContext.Provider value={router}>
       <PlayerContext.Provider value={value}>
+        <Ambient track={current} />
         <div className={`app ${current ? 'has-player' : ''} ${showPanel ? 'with-panel' : ''}`}>
+          {isDesktopApp && (
+            <header className="titlebar">
+              <button className="titlebar-brand" onClick={() => go({ name: 'home' })} aria-label="Ir a Inicio">
+                <img src="/icon.svg" alt="" width={18} height={18} />
+                <span>Onda</span>
+              </button>
+              {current && (
+                <span className="titlebar-now">
+                  {current.title}
+                  <span className="muted">{current.artist}</span>
+                </span>
+              )}
+            </header>
+          )}
           {/* Barra lateral (ordenador) */}
           <aside className="sidebar">
             <div className="brand" onClick={() => go({ name: 'home' })}>
@@ -127,10 +157,16 @@ export default function App() {
                   {tab === id && Active ? <Active size={22} /> : <Icon size={22} />} <span>{label}</span>
                 </button>
               ))}
+              <button className={tab === 'friends' ? 'on' : ''} onClick={() => go({ name: 'friends' })}>
+                {account.profile ? <Avatar profile={account.profile} size={22} /> : <FriendsIcon size={22} />} <span>Amigos</span>
+              </button>
             </nav>
             <div className="side-lib">
               <div className="side-lib-head">
                 <span>Tu biblioteca</span>
+                <button className="icon-btn sm" title="Importar lista" aria-label="Importar lista" onClick={openImport}>
+                  <ImportIcon size={18} />
+                </button>
                 <button
                   className="icon-btn sm"
                   title="Crear lista"
@@ -202,6 +238,7 @@ export default function App() {
               {route.name === 'mix' && <MixView mixKey={route.key} title={route.title} />}
               {route.name === 'playlist' && <PlaylistView id={route.id} />}
               {route.name === 'liked' && <LikedView />}
+              {route.name === 'friends' && <FriendsView />}
             </div>
           </main>
 
@@ -228,6 +265,7 @@ export default function App() {
           {full && <NowPlayingScreen onClose={() => setFull(false)} />}
           <VideoDock active={!!current} hostId="yt-host" />
           <UpdatePrompt />
+          <ImportDialog />
         </div>
       </PlayerContext.Provider>
     </RouterContext.Provider>

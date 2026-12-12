@@ -1,0 +1,119 @@
+import { useEffect, useRef, useState } from 'react';
+import { detectSource, importFrom, type Source } from '../lib/importer';
+import { library, playlistsStore } from '../lib/store';
+import { useRouter } from '../hooks/useRouter';
+
+const OPEN = 'onda:open-import';
+/** Abre la ventana de importar desde cualquier sitio. */
+export const openImport = () => window.dispatchEvent(new Event(OPEN));
+
+const LABEL: Record<Source, string> = {
+  spotify: 'Lista de Spotify',
+  youtube: 'Lista de YouTube / YouTube Music',
+  deezer: 'Lista de Deezer',
+  text: 'Lista de canciones',
+};
+
+export function ImportDialog() {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<[number, number]>([0, 0]);
+  const [error, setError] = useState('');
+  const { go } = useRouter();
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const on = () => {
+      setOpen(true);
+      setError('');
+      setInput('');
+      setProgress([0, 0]);
+    };
+    window.addEventListener(OPEN, on);
+    return () => window.removeEventListener(OPEN, on);
+  }, []);
+  useEffect(() => {
+    if (open) setTimeout(() => field.current?.focus(), 50);
+  }, [open]);
+
+  if (!open) return null;
+  const source = detectSource(input);
+  const close = () => !busy && setOpen(false);
+
+  const run = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await importFrom(input, (done, total) => setProgress([done, total]));
+      const names = playlistsStore.get().map((p) => p.name);
+      let name = r.name;
+      for (let i = 2; names.includes(name); i++) name = `${r.name} (${i})`;
+      const p = library.createPlaylist(name);
+      playlistsStore.set((ps) => ps.map((x) => (x.id === p.id ? { ...x, tracks: r.tracks } : x)));
+      setOpen(false);
+      go({ name: 'playlist', id: p.id });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="sheet-backdrop" onClick={close}>
+      <div className="sheet import" role="dialog" aria-label="Importar lista" onClick={(e) => e.stopPropagation()}>
+        <h3>Importar una lista</h3>
+        <p className="muted small">
+          Pega el enlace de una lista pública de Spotify, YouTube Music, YouTube o Deezer. También vale pegar canciones, una por
+          línea, como <i>Artista - Canción</i>.
+        </p>
+        <textarea
+          ref={field}
+          className="import-field"
+          rows={input.includes('\n') ? 8 : 3}
+          placeholder="https://open.spotify.com/playlist/…"
+          value={input}
+          disabled={busy}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && source && source !== 'text') {
+              e.preventDefault();
+              void run();
+            }
+          }}
+        />
+        <div className="import-status">
+          {busy ? (
+            <span className="muted small">
+              {progress[1] ? `Buscando canciones… ${progress[0]} de ${progress[1]}` : progress[0] ? `Leyendo la lista… ${progress[0]} canciones` : 'Leyendo la lista…'}
+            </span>
+          ) : error ? (
+            <span className="error small" role="alert">
+              {error}
+            </span>
+          ) : input.trim() ? (
+            <span className={source ? 'pill ok' : 'pill'}>{source ? LABEL[source] : 'Enlace no compatible'}</span>
+          ) : null}
+          {busy && progress[1] > 0 && (
+            <span className="import-bar">
+              <span style={{ width: `${(progress[0] / progress[1]) * 100}%` }} />
+            </span>
+          )}
+        </div>
+        <div className="btn-row end">
+          <button className="btn btn-ghost" onClick={close} disabled={busy}>
+            Cancelar
+          </button>
+          <button className="btn btn-primary" onClick={() => void run()} disabled={busy || !source}>
+            {busy ? 'Importando…' : 'Importar'}
+          </button>
+        </div>
+        <p className="muted small note">
+          De Spotify se leen como mucho 100 canciones por lista. Las listas privadas y tus "Me gusta" no se pueden leer: hazlas
+          públicas un momento o copia las canciones a una lista pública.
+        </p>
+      </div>
+    </div>
+  );
+}

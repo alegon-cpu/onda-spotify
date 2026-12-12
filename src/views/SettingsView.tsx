@@ -7,15 +7,10 @@ import { buildHome } from '../lib/recs';
 import type { Accent, Visualizer as VisualizerKind } from '../lib/types';
 import { Visualizer } from '../components/Visualizer';
 import { fmtNum } from '../lib/format';
+import { ACCENTS } from '../lib/theme';
+import { AccountCard } from '../components/Account';
+import { useAccount } from '../lib/cloud';
 
-const ACCENTS: { id: Accent; name: string; a: string; b: string }[] = [
-  { id: 'violeta', name: 'Violeta', a: '#8b5cf6', b: '#22d3ee' },
-  { id: 'oceano', name: 'Océano', a: '#0ea5e9', b: '#34d399' },
-  { id: 'atardecer', name: 'Atardecer', a: '#f97316', b: '#ec4899' },
-  { id: 'bosque', name: 'Bosque', a: '#22c55e', b: '#a3e635' },
-  { id: 'rosa', name: 'Rosa', a: '#ec4899', b: '#a78bfa' },
-  { id: 'oro', name: 'Oro', a: '#f59e0b', b: '#fde047' },
-];
 
 function Row({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
@@ -42,6 +37,7 @@ export function SettingsView() {
   const plays = useStore(playsStore);
   const favs = useStore(favoritesStore);
   const lists = useStore(playlistsStore);
+  const account = useAccount();
   const [msg, setMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const flash = (m: string) => {
@@ -65,9 +61,12 @@ export function SettingsView() {
 
       <section className="set-group">
         <h3>Perfil</h3>
-        <Row title="Tu nombre" desc="Para saludarte en Inicio.">
-          <input className="text-in" value={s.greetingName} placeholder="Opcional" onChange={(e) => updateSettings({ greetingName: e.target.value })} maxLength={24} />
-        </Row>
+        <AccountCard />
+        {account.status !== 'in' && (
+          <Row title="Tu nombre" desc="Para saludarte en Inicio.">
+            <input className="text-in" value={s.greetingName} placeholder="Opcional" onChange={(e) => updateSettings({ greetingName: e.target.value })} maxLength={24} />
+          </Row>
+        )}
         <div className="stats-row">
           <div><b>{fmtNum(plays.length)}</b><span>escuchas</span></div>
           <div><b>{fmtNum(favs.length)}</b><span>favoritos</span></div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAccount } from '../lib/cloud';
 import { buildHome, cachedHome, type Shelf as ShelfT } from '../lib/recs';
 import { favoritesStore, playlistsStore, playsStore, settingsStore, useStore } from '../lib/store';
 import { Shelf, TrackCard, ArtistCard, AlbumCard, MixCard } from '../components/Media';
@@ -23,7 +24,9 @@ export function HomeView() {
   const plays = useStore(playsStore);
   const favs = useStore(favoritesStore);
   const lists = useStore(playlistsStore);
-  const { greetingName } = useStore(settingsStore);
+  const { greetingName: localName } = useStore(settingsStore);
+  const { profile } = useAccount();
+  const greetingName = localName || profile?.name?.split(' ')[0] || '';
   const { go } = useRouter();
   const { controls } = usePlayerCtx();
 
@@ -49,7 +52,6 @@ export function HomeView() {
 
   return (
     <div className="home">
-      <div className="home-glow" />
       <header className="home-head">
         <h1>
           {greeting()}

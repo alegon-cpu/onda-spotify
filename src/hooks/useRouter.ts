@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
-export type Tab = 'home' | 'search' | 'library' | 'wrapped' | 'settings';
+export type Tab = 'home' | 'search' | 'library' | 'wrapped' | 'settings' | 'friends';
 export type Route =
   | { name: Tab }
   | { name: 'artist'; id: number }
@@ -29,7 +29,7 @@ export function useRouterState() {
 
   const go = useCallback(
     (r: Route) => {
-      const isTab = ['home', 'search', 'library', 'wrapped', 'settings'].includes(r.name);
+      const isTab = ['home', 'search', 'library', 'wrapped', 'settings', 'friends'].includes(r.name);
       const nextTab = isTab ? (r.name as Tab) : tab;
       history.pushState({ route: r, tab: nextTab }, '');
       setRoute(r);

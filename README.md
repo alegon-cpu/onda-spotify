@@ -1,22 +1,21 @@
 # Onda
 
-Tu música de YouTube en una app instalable (PWA) para PC, Android e iPhone, con favoritos, listas,
-historial y **Tu Onda**: tu propio resumen anual de escuchas.
+Aplicación web (PWA) para escuchar música de YouTube en PC, Android e iPhone. Usa el catálogo de Deezer
+para buscar canciones, artistas y álbumes, y el reproductor incrustado de YouTube para reproducirlas.
 
-- **Inicio personalizado**: "Porque escuchas…", tus mixes por artista, Descubrimiento semanal, artistas que te
-  pueden gustar, lo último de tus artistas y lo más escuchado. Todo se calcula en tu dispositivo con tu historial.
-- Busca canciones, artistas y álbumes mientras escribes (catálogo de Deezer, gratis), explora por géneros,
-  o busca vídeos de YouTube / pega un enlace. Suena con el reproductor oficial de YouTube.
-- Páginas de artista (populares, álbumes, parecidos, radio) y de álbum; seguir artistas y guardar álbumes.
-- Pantalla **Reproduciendo** con colores de la portada, cola, info del artista y **visualizador** animado.
-- Menú: Inicio, Buscar, Biblioteca, Tu Onda y Ajustes (barra lateral en PC, barra inferior en el móvil).
-- Ajustes: color de la app, colores dinámicos, tipo de visualizador, modo compacto, reproducción automática,
-  atajos de teclado, copia de seguridad, vaciar caché, borrar historial…
-- Favoritos ♥, listas propias, historial, cola, repetir y aleatorio.
-- **Tu Onda**: minutos escuchados, top canciones y artistas, a qué hora escuchas, rachas, tu "perfil" musical
-  y una historia a pantalla completa con imagen para compartir. Por año, por mes o desde el principio.
-- Teclas multimedia del PC y controles del sistema (Media Session API).
-- Aviso de "Hay una versión nueva" con botón **Actualizar** cuando se publica una versión.
+Funciones:
+
+- Búsqueda de canciones, artistas, álbumes y vídeos de YouTube (también por enlace), y exploración por géneros.
+- Páginas de artista y de álbum; seguir artistas y guardar álbumes.
+- Favoritos, listas, historial, cola, repetir y aleatorio.
+- Recomendaciones en Inicio calculadas en el dispositivo a partir del historial.
+- Pantalla de reproducción con cola, información del artista y visualizador.
+- Resumen de escuchas ("Tu Onda") por año, mes o total, con imagen para compartir.
+- Ajustes de color, visualizador, modo compacto, reproducción automática, atajos de teclado y copia de seguridad.
+- Teclas multimedia y controles del sistema (Media Session API).
+- Se actualiza sola cuando se publica una versión nueva (si está sonando música, espera a que se pause).
+- Cuenta con correo y contraseña, perfil (nombre, @usuario, foto) y amigos: los añades por su @usuario y ves qué están escuchando.
+- Importar listas de Spotify, YouTube Music, YouTube o Deezer pegando su enlace, o una lista de canciones en texto.
 
 > Los datos (favoritos, listas, estadísticas) se guardan **en cada dispositivo**. Para pasarlos a otro:
 > Ajustes → Exportar copia / Importar copia.
@@ -26,12 +25,12 @@ historial y **Tu Onda**: tu propio resumen anual de escuchas.
 - El vídeo tiene que verse en pantalla mientras suena (condiciones de la API de YouTube), mínimo 200×200 px.
 - En el móvil la música se para al bloquear la pantalla o cambiar de app.
 - Algunos vídeos oficiales no permiten reproducirse fuera de YouTube: la app los salta sola. La búsqueda ya filtra los que sí se pueden.
-- Cupo gratis: 10.000 unidades al día ≈ **100 canciones nuevas al día** (cada canción del catálogo se busca en
+- Cupo gratuito: 10.000 unidades al día, unas 100 canciones nuevas al día (cada canción del catálogo se busca en
   YouTube la primera vez que suena; después queda guardada y no gasta). Buscar y explorar con Deezer no gasta cupo.
 - El visualizador es una animación sincronizada con el tempo (BPM) de la canción: el navegador no deja leer el
   sonido real de un reproductor de YouTube incrustado.
 
-## Conseguir la API key de YouTube (gratis)
+## Conseguir la API key de YouTube
 
 1. Entra en <https://console.cloud.google.com/> y crea un proyecto (por ejemplo `onda`).
 2. **APIs y servicios → Biblioteca** → busca **YouTube Data API v3** → **Habilitar**.
@@ -76,10 +75,72 @@ Para cambiar la API key en producción: Vercel → proyecto → **Settings → E
 Si montas el proyecto desde cero: <https://vercel.com> → *Add New → Project* → importa el repo
 (si no aparece, *Adjust GitHub App Permissions*) → añade `VITE_YOUTUBE_API_KEY` → **Deploy**.
 
+## Cuentas, perfil y amigos (Firebase)
+
+Sin configurar, la app funciona igual pero sin cuentas. Para activarlas (gratis):
+
+1. Entra en <https://console.firebase.google.com/> → **Crear un proyecto** (Analytics no hace falta).
+2. **Authentication → Comenzar → Correo electrónico/contraseña → Habilitar** (solo la primera opción).
+3. **Firestore Database → Crear base de datos** → modo producción → ubicación en Europa.
+   En la pestaña **Reglas**, pega el contenido de `firestore.rules` y pulsa **Publicar**.
+4. **Configuración del proyecto (⚙) → Tus apps → Web (`</>`)** → registra "Onda" y copia
+   `apiKey`, `authDomain`, `projectId` y `appId`.
+5. Ponlos en Vercel (**Settings → Environment Variables**) como `VITE_FIREBASE_API_KEY`,
+   `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` y `VITE_FIREBASE_APP_ID`, y haz **Redeploy**.
+   Para probar en local, en `.env`.
+6. **Authentication → Configuración → Dominios autorizados**: añade `onda-spotify.vercel.app`.
+
+Qué se guarda en Firebase: tu perfil público (nombre, @usuario, foto pequeña, bio), a quién sigues y la canción
+que suena si tienes activado *Compartir lo que escucho*. Tus listas, favoritos e historial siguen solo en el dispositivo.
+
+Para probar sin proyecto real: `npx firebase-tools emulators:start --project demo-onda` y, en otra terminal,
+`npm run dev -- --mode emulator --port 5174` (usa `.env.emulator`).
+
 ## Instalar la app
 
-- **PC (Chrome/Edge) y Android**: botón **Instalar app** (arriba o en Ajustes).
-- **iPhone/iPad**: Safari → **Compartir** → **Añadir a pantalla de inicio**.
+- PC (Chrome/Edge) y Android: botón **Instalar app** (arriba o en Ajustes).
+- iPhone/iPad: Safari → **Compartir** → **Añadir a pantalla de inicio**.
+
+## App descargable sin anuncios (PC y Android)
+
+Además de la versión web hay dos apps que abren `https://onda-spotify.vercel.app` en su propia ventana y
+bloquean los anuncios del reproductor de YouTube. Como cargan la web, cada `git push` también les llega a ellas;
+solo hay que volver a generarlas si se cambia el código de `desktop/` o `mobile/`.
+
+La web se actualiza sola en las dos (y en la versión de navegador): al publicar una versión nueva se recarga
+en cuanto no está sonando música. Solo hay que reinstalar el .exe o el .apk si cambia el código de `desktop/` o `mobile/`.
+
+Las dos usan `desktop/yt-adblock.js`, un script que se mete en el reproductor de YouTube, borra los datos de
+anuncios y, si aun así empieza uno, lo silencia y lo salta. La de PC además usa las listas de uBlock/EasyList
+(librería de Ghostery). Va contra las condiciones de YouTube y puede dejar de funcionar si YouTube cambia algo.
+
+### PC (Windows) — `desktop/`
+
+```
+cd desktop
+npm install
+npm start          # probarla
+npm run dist       # genera release/Onda-Setup-X.exe (instalador) y release/Onda-portable-X.exe
+```
+
+`npx electron selftest.cjs on|off` reproduce varios vídeos ocultos y dice si apareció algún anuncio.
+
+### Android — `mobile/`
+
+Necesita Java (JDK 21 o superior) y el Android SDK en `C:\Users\alego\Android\Sdk`
+(`mobile/android/local.properties` apunta ahí).
+
+```
+cd mobile
+npm install
+npm run apk        # genera android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Para instalarla: pasa el `.apk` al móvil, ábrelo y permite *instalar apps de origen desconocido*.
+Para que una versión nueva se instale encima de la anterior, hay que generarla desde este mismo PC
+(se firma con la clave de depuración de `~/.android/debug.keystore`).
+
+En iPhone no se puede: Apple no deja instalar apps fuera de la App Store.
 
 ## Dar acceso a otra persona
 
