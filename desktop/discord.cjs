@@ -3,7 +3,8 @@
 const { Client } = require('@xhayper/discord-rpc');
 
 // ID de la aplicación "Onda" creada en https://discord.com/developers/applications
-const CLIENT_ID = process.env.ONDA_DISCORD_ID || '';
+const CLIENT_ID = process.env.ONDA_DISCORD_ID || '1581366469105549404';
+const ICON = 'https://onda-spotify.vercel.app/pwa-512x512.png';
 
 let client = null;
 let ready = false;
@@ -56,9 +57,9 @@ async function flush() {
       statusDisplayType: 2, // en la lista de miembros se ve el título de la canción
       startTimestamp: start,
       endTimestamp: a.durationMs ? start + a.durationMs : undefined,
-      largeImageKey: a.cover && /^https:\/\//.test(a.cover) ? a.cover : 'onda',
+      largeImageKey: a.cover && /^https:\/\//.test(a.cover) ? a.cover : ICON,
       largeImageText: cut(a.album || a.title),
-      smallImageKey: 'onda',
+      smallImageKey: ICON,
       smallImageText: 'Onda',
       buttons: a.url ? [{ label: 'Escuchar en Onda', url: a.url }] : undefined,
     });
