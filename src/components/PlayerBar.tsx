@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DeviceButton } from './Connect';
 import { library, favoritesStore, useStore } from '../lib/store';
 import { fmtTime } from '../lib/format';
 import { art, trackKey } from '../lib/types';
@@ -111,6 +112,7 @@ export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => 
         >
           {fav ? <HeartIcon size={20} /> : <HeartOutlineIcon size={20} />}
         </button>
+        <DeviceButton className="mobile-only" />
         <button
           className="icon-btn mobile-only"
           onClick={(e) => {
@@ -130,6 +132,7 @@ export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => 
 
       <div className="side desktop-only">
         <Visualizer bars={14} height={28} className="mini-viz" />
+        <DeviceButton />
         <button className={`icon-btn ${panelOpen ? 'on' : ''}`} onClick={onTogglePanel} aria-label="Panel Reproduciendo" title="Reproduciendo y cola">
           <QueueIcon size={20} />
         </button>

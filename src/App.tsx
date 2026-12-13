@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ConnectBar } from './components/Connect';
 import { position, usePlayer } from './hooks/usePlayer';
+import { useConnected } from './hooks/useConnected';
 import { useMediaSession } from './hooks/useMediaSession';
 import { RouterContext, useRouterState, type Tab } from './hooks/useRouter';
 import { PlayerContext } from './hooks/usePlayerContext';
@@ -49,6 +51,8 @@ const ACCENT: Record<string, [string, string]> = {
 export default function App() {
   const settings = useStore(settingsStore);
   const player = usePlayer('yt-host');
+  // Con tu cuenta, la barra puede estar controlando otro aparato (Onda Connect)
+  const connected = useConnected(player);
   const router = useRouterState();
   const { route, tab, go, back } = router;
   useMediaSession(player, settings.lockScreenControls);
@@ -57,20 +61,24 @@ export default function App() {
   const lists = useStore(playlistsStore);
   const favs = useStore(favoritesStore);
   const artists = useStore(savedArtistsStore);
-  const current = player.state.current;
+  /** lo que se ve en la app (si se controla otro aparato, lo que suena allí) */
+  const current = connected.state.current;
+  /** lo que suena en ESTE aparato */
+  const here = player.state.current;
   const account = useAccount();
 
   // Lo que suena se comparte con tus amigos (si tienes cuenta y lo permites)
   const sharing = account.status === 'in' && account.profile?.share !== false;
   useEffect(() => {
     if (!sharing) return;
-    shareNowPlaying(current && player.state.isPlaying ? { title: current.title, artist: current.artist, cover: current.cover || current.thumb || '' } : null);
-  }, [sharing, current, player.state.isPlaying]);
+    shareNowPlaying(here && player.state.isPlaying ? { title: here.title, artist: here.artist, cover: here.cover || here.thumb || '' } : null);
+  }, [sharing, here, player.state.isPlaying]);
 
   // Discord Rich Presence (solo app de PC)
   const discordOn = !!desktop?.discord && settings.discord !== false;
   useEffect(() => {
     if (!desktop) return;
+    const current = here;
     if (!discordOn || !current) return desktop.setActivity(null);
     const send = () =>
       desktop!.setActivity({
@@ -86,7 +94,7 @@ export default function App() {
     send();
     // la app de PC solo reenvía a Discord si hay un salto en la canción
     return position.subscribe(send);
-  }, [discordOn, current, player.state.isPlaying, player.state.durationMs]);
+  }, [discordOn, here, player.state.isPlaying, player.state.durationMs]);
 
   // Ahorro: con poca batería (y sin cargar) se quitan los efectos más pesados
   const [lowBattery, setLowBattery] = useState(false);
@@ -121,15 +129,15 @@ export default function App() {
   }, [settings.accent, settings.compact, settings.reduceMotion, lowBattery]);
 
   // En el móvil, al empezar algo nuevo se abre la pantalla Reproduciendo (como las apps de música)
-  const playList = player.controls.playList;
+  const playList = connected.controls.playList;
   const ctrl = {
-    ...player.controls,
+    ...connected.controls,
     playList: (...args: Parameters<typeof playList>) => {
       playList(...args);
       if (isMobile && !full) setFull(true);
     },
   };
-  const value = { state: player.state, controls: ctrl };
+  const value = { state: connected.state, controls: ctrl };
 
   const togglePanel = useCallback(() => {
     setPanel((p) => {
@@ -143,7 +151,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.closest('input, textarea, select, [contenteditable]')) return;
-      const c = player.controls;
+      const c = connected.controls;
       if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || e.key === '/') {
         e.preventDefault();
         go({ name: 'search' });
@@ -156,16 +164,16 @@ export default function App() {
       else if (e.key === 'ArrowLeft') c.skip(-10000);
       else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        c.setVolume(Math.min(100, player.state.volume + 5));
+        c.setVolume(Math.min(100, connected.state.volume + 5));
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        c.setVolume(Math.max(0, player.state.volume - 5));
-      } else if (e.key.toLowerCase() === 'l' && player.state.current) library.toggleFav(player.state.current);
-      else if (e.key.toLowerCase() === 'f' && player.state.current) setFull((f) => !f);
+        c.setVolume(Math.max(0, connected.state.volume - 5));
+      } else if (e.key.toLowerCase() === 'l' && connected.state.current) library.toggleFav(connected.state.current);
+      else if (e.key.toLowerCase() === 'f' && connected.state.current) setFull((f) => !f);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, player.controls, player.state.volume, player.state.current]);
+  }, [go, connected.controls, connected.state.volume, connected.state.current]);
 
   const isTab = ['home', 'search', 'library', 'wrapped', 'settings', 'friends'].includes(route.name);
   const showPanel = !!current && panel && !full;
@@ -294,6 +302,7 @@ export default function App() {
             </div>
           )}
 
+          <ConnectBar />
           <PlayerBar onOpen={() => setFull(true)} panelOpen={showPanel} onTogglePanel={togglePanel} />
 
           {/* Menú inferior (móvil) */}

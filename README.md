@@ -28,6 +28,11 @@ Funciones:
 > Con cuenta, favoritos, listas, historial, artistas y álbumes guardados y ajustes se guardan **en tu cuenta**
 > y son iguales en todos tus aparatos (`src/lib/sync.ts`). Sin cuenta se quedan en el dispositivo; para pasarlos
 > a otro: Ajustes → Exportar copia / Importar copia.
+>
+> **Onda Connect** (1.7.0): con la misma cuenta, el botón de aparatos de la barra elige dónde suena la música.
+> Desde el móvil puedes controlar lo que suena en el ordenador (y al revés) o traerte la música con «Escuchar aquí»
+> (`src/lib/remote.ts`, `src/hooks/useConnected.ts`). Las listas y favoritos se pueden ordenar por fecha en que se
+> añadieron, título, artista, álbum o duración.
 
 ## Limitaciones (de YouTube, no de la app)
 

@@ -1,70 +1,125 @@
 import { useEffect, useRef, useState } from 'react';
-import { useRegisterSW } from 'virtual:pwa-register/react';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { isAndroid, isNativeApp } from '../lib/device';
+import changelog from '../changelog.json';
 
 const RESUME_KEY = 'onda.resumeAfterUpdate';
-const WAIT_S = 3;
+const JUST_KEY = 'onda.justUpdated';
+const WAIT_S = 8;
+const LATER_MS = 10 * 60 * 1000;
 
-/**
- * Actualización automática: cuando se publica una versión nueva sale un aviso por delante de
- * todo y, a los pocos segundos, la app se reinicia sola. Si sonaba música, al volver sigue la
- * misma canción desde el mismo segundo (usePlayer guarda la cola y la posición).
- */
-function SwUpdatePrompt() {
-  const {
-    needRefresh: [needRefresh],
-    updateServiceWorker,
-  } = useRegisterSW({
-    onRegisteredSW(_url, reg) {
-      // Busca versión nueva cada 5 min y al volver a la app.
-      if (!reg) return;
-      setInterval(() => void reg.update(), 5 * 60 * 1000);
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) void reg.update();
-      });
-    },
-  });
-
-  return <UpdateOverlay needRefresh={needRefresh} apply={() => void updateServiceWorker(true)} />;
+interface Release {
+  version: string;
+  notes: string[];
 }
 
-/** Ruta del archivo principal de la versión que se está usando. */
-const currentBundle = () => document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.getAttribute('src') ?? '';
+/** ¿a es más nueva que b? (1.10.0 > 1.9.3) */
+function newer(a: string, b: string) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
+  return false;
+}
+
+/** En la app de Android no hay caché sin conexión: siempre se carga lo último de la web. */
+const useSW = 'serviceWorker' in navigator && !(isNativeApp && isAndroid);
 
 /**
- * App de Android: sin caché sin conexión (siempre carga lo último). Mira cada 5 min y al volver a
- * la app si se ha publicado una versión nueva y, si la hay, se reinicia como en la web.
+ * Mira /version.json (la versión publicada) al abrir, cada 5 min y al volver a la app. Igual en
+ * PC, móvil y web, así que no depende de que el service worker se entere a tiempo.
  */
-function NativeUpdatePrompt() {
-  const [needRefresh, setNeed] = useState(false);
+function useNewRelease() {
+  const [rel, setRel] = useState<Release | null>(null);
   useEffect(() => {
-    const mine = currentBundle();
-    if (!mine) return;
     const check = async () => {
       try {
-        const html = await fetch('/', { cache: 'no-store' }).then((r) => r.text());
-        const live = html.match(/\/assets\/index-[^"']+\.js/)?.[0];
-        if (live && !mine.endsWith(live)) setNeed(true);
+        const r = (await fetch('/version.json', { cache: 'no-store' }).then((x) => x.json())) as Release;
+        if (r?.version && newer(r.version, __APP_VERSION__)) setRel(r);
       } catch {
         /* sin conexión */
       }
     };
+    const first = window.setTimeout(check, 15_000);
     const iv = window.setInterval(check, 5 * 60 * 1000);
     const onVis = () => !document.hidden && void check();
     document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', onVis);
     return () => {
+      window.clearTimeout(first);
       window.clearInterval(iv);
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('focus', onVis);
     };
   }, []);
-  return <UpdateOverlay needRefresh={needRefresh} apply={() => location.reload()} />;
+  return rel;
 }
 
-export const UpdatePrompt = isNativeApp && isAndroid ? NativeUpdatePrompt : SwUpdatePrompt;
+/** Baja la versión nueva (si hay service worker, que la active) y recarga. */
+async function applyUpdate() {
+  if (useSW) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        await reg.update().catch(() => {});
+        const waiting = await new Promise<ServiceWorker | null>((res) => {
+          if (reg.waiting) return res(reg.waiting);
+          const nw = reg.installing;
+          if (!nw) return res(null);
+          const t = window.setTimeout(() => res(reg.waiting), 6000);
+          nw.addEventListener('statechange', () => {
+            if (nw.state === 'installed') {
+              window.clearTimeout(t);
+              res(nw);
+            }
+          });
+        });
+        if (waiting) {
+          await new Promise<void>((res) => {
+            const t = window.setTimeout(res, 3000);
+            navigator.serviceWorker.addEventListener('controllerchange', () => {
+              window.clearTimeout(t);
+              res();
+            });
+            waiting.postMessage({ type: 'SKIP_WAITING' });
+          });
+        }
+      }
+    } catch {
+      /* se recarga igualmente */
+    }
+  }
+  location.reload();
+}
 
-function UpdateOverlay({ needRefresh, apply }: { needRefresh: boolean; apply: () => void }) {
+/** Registra el service worker (caché sin conexión de la web y de la app de PC). */
+function useRegister() {
+  useEffect(() => {
+    if (!useSW || import.meta.env.DEV) return;
+    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+  }, []);
+}
+
+/**
+ * Actualización: cuando se publica una versión nueva sale, por delante de todo, qué trae y una
+ * cuenta atrás. Se puede actualizar ya o dejarlo para dentro de 10 minutos. Al volver, la música
+ * sigue en la misma canción y el mismo segundo, y sale un aviso pequeño con la versión nueva.
+ */
+export function UpdatePrompt() {
+  useRegister();
   const { state, controls } = usePlayerCtx();
+  const rel = useNewRelease();
+  const [later, setLater] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [left, setLeft] = useState(WAIT_S);
+  const [, tick] = useState(0);
+  const show = !!rel && Date.now() >= later;
+
+  // Al pasar los 10 minutos de "más tarde", vuelve a salir
+  useEffect(() => {
+    if (!later) return;
+    const t = window.setTimeout(() => tick((n) => n + 1), Math.max(0, later - Date.now()) + 50);
+    return () => window.clearTimeout(t);
+  }, [later]);
 
   // Después de actualizar: seguir con la música si sonaba
   const resumed = useRef(false);
@@ -77,21 +132,21 @@ function UpdateOverlay({ needRefresh, apply }: { needRefresh: boolean; apply: ()
     }
   }, [state.ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [left, setLeft] = useState(WAIT_S);
   const playingRef = useRef(false);
   playingRef.current = state.isPlaying || state.loading;
-
   const restart = () => {
+    if (busy || !rel) return;
+    setBusy(true);
     localStorage.setItem(RESUME_KEY, playingRef.current ? '1' : '0');
-    // guarda la canción y el segundo exactos antes de reiniciar
-    window.dispatchEvent(new Event('pagehide'));
-    apply();
+    localStorage.setItem(JUST_KEY, rel.version);
+    window.dispatchEvent(new Event('pagehide')); // guarda la canción y el segundo exactos
+    void applyUpdate();
   };
   const restartRef = useRef(restart);
   restartRef.current = restart;
 
   useEffect(() => {
-    if (!needRefresh) return;
+    if (!show) return;
     let n = WAIT_S;
     setLeft(n);
     const iv = window.setInterval(() => {
@@ -103,25 +158,80 @@ function UpdateOverlay({ needRefresh, apply }: { needRefresh: boolean; apply: ()
       }
     }, 1000);
     return () => window.clearInterval(iv);
-  }, [needRefresh]);
+  }, [show]);
 
-  if (!needRefresh) return null;
+  if (!show) return <JustUpdated />;
   const t = state.current;
   const playing = t && (state.isPlaying || state.loading);
   return (
     <div className="update-overlay" role="alertdialog" aria-modal="true" aria-labelledby="upd-title" aria-describedby="upd-desc">
       <div className="update-card">
-        <div className="update-ring" style={{ ['--p' as string]: `${((WAIT_S - left) / WAIT_S) * 100}%` }}>
-          <span>{left}</span>
+        <div className={`update-ring ${busy ? 'busy' : ''}`} style={{ ['--p' as string]: `${((WAIT_S - left) / WAIT_S) * 100}%` }}>
+          <span>{busy ? '' : left}</span>
         </div>
-        <h2 id="upd-title">Nueva versión de Onda</h2>
-        <p id="upd-desc">
-          {playing ? `Se reinicia en ${left} s y «${t.title}» sigue sonando donde iba.` : `Se reinicia en ${left} s para ponerse al día.`}
+        <h2 id="upd-title">Onda {rel.version} ya está aquí</h2>
+        {rel.notes.length > 0 && (
+          <ul className="update-notes">
+            {rel.notes.slice(0, 4).map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        )}
+        <p id="upd-desc" className="update-desc">
+          {busy
+            ? 'Actualizando…'
+            : playing
+              ? `Se actualiza en ${left} s y «${t.title}» sigue sonando donde iba.`
+              : `Se actualiza en ${left} s.`}
         </p>
-        <button className="btn btn-primary" onClick={restart} autoFocus>
-          Actualizar ahora
+        <div className="update-actions">
+          <button className="btn btn-primary" onClick={restart} disabled={busy} autoFocus>
+            Actualizar ahora
+          </button>
+          <button className="btn btn-outline" onClick={() => setLater(Date.now() + LATER_MS)} disabled={busy}>
+            En 10 minutos
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Tras actualizar: aviso pequeño con la versión nueva y sus novedades. */
+function JustUpdated() {
+  const [ver, setVer] = useState(() => localStorage.getItem(JUST_KEY));
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!ver) return;
+    localStorage.removeItem(JUST_KEY);
+    if (ver !== __APP_VERSION__) return setVer(null); // la recarga no llegó a la versión nueva
+    const t = window.setTimeout(() => setVer(null), 9000);
+    return () => window.clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ver) return null;
+  const notes = (changelog as Release[]).find((c) => c.version === ver)?.notes ?? [];
+  return (
+    <div className="update-toast" role="status">
+      <div className="update-toast-row">
+        <span>
+          Actualizado a <b>Onda {ver}</b>
+        </span>
+        {notes.length > 0 && (
+          <button className="btn btn-sm btn-outline" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+            {open ? 'Cerrar' : 'Novedades'}
+          </button>
+        )}
+        <button className="icon-btn" onClick={() => setVer(null)} aria-label="Cerrar aviso">
+          ✕
         </button>
       </div>
+      {open && (
+        <ul className="update-notes">
+          {notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

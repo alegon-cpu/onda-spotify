@@ -30,12 +30,61 @@ function Actions({ tracks, source, children }: { tracks: Track[]; source: string
 
 const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Canciones de una lista con buscador: filtra por título, artista o álbum. */
-function FilteredRows({ tracks, source, onRemove, removeLabel }: { tracks: Track[]; source: string; onRemove: (t: Track) => void; removeLabel?: string }) {
+type SortMode = 'custom' | 'recent' | 'oldest' | 'title' | 'artist' | 'album' | 'duration';
+const SORTS: [SortMode, string][] = [
+  ['custom', 'Orden de la lista'],
+  ['recent', 'Añadidas recientemente'],
+  ['oldest', 'Añadidas hace más tiempo'],
+  ['title', 'Título (A-Z)'],
+  ['artist', 'Artista (A-Z)'],
+  ['album', 'Álbum (A-Z)'],
+  ['duration', 'Duración'],
+];
+const SORT_KEY = 'onda.listSort';
+function readSorts(): Record<string, SortMode> {
+  try {
+    return JSON.parse(localStorage.getItem(SORT_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+const cmp = (a = '', b = '') => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true });
+
+/** Orden en que se ven las canciones (índices de la lista original). */
+function sortedOrder(tracks: Track[], mode: SortMode, newestLast: boolean) {
+  const order = tracks.map((_, i) => i);
+  // canciones guardadas antes de que se apuntara la fecha: cuenta su posición en la lista
+  const added = (i: number) => tracks[i].addedAt ?? (newestLast ? i : tracks.length - i);
+  const by: Record<SortMode, ((a: number, b: number) => number) | null> = {
+    custom: null,
+    recent: (a, b) => added(b) - added(a),
+    oldest: (a, b) => added(a) - added(b),
+    title: (a, b) => cmp(tracks[a].title, tracks[b].title),
+    artist: (a, b) => cmp(tracks[a].artist, tracks[b].artist) || cmp(tracks[a].album, tracks[b].album) || cmp(tracks[a].title, tracks[b].title),
+    album: (a, b) => cmp(tracks[a].album, tracks[b].album) || cmp(tracks[a].title, tracks[b].title),
+    duration: (a, b) => tracks[a].durationMs - tracks[b].durationMs,
+  };
+  const f = by[mode];
+  return f ? order.sort(f) : order;
+}
+
+/** Canciones de una lista con buscador (título, artista o álbum) y varias formas de ordenarlas. */
+function FilteredRows({ listId, tracks, source, onRemove, removeLabel, newestLast = true }: { listId: string; tracks: Track[]; source: string; onRemove: (t: Track) => void; removeLabel?: string; newestLast?: boolean }) {
   const { controls } = usePlayerCtx();
   const [q, setQ] = useState('');
+  const [mode, setModeState] = useState<SortMode>(() => readSorts()[listId] ?? 'custom');
+  useEffect(() => setModeState(readSorts()[listId] ?? 'custom'), [listId]);
+  const setMode = (m: SortMode) => {
+    setModeState(m);
+    const all = readSorts();
+    if (m === 'custom') delete all[listId];
+    else all[listId] = m;
+    localStorage.setItem(SORT_KEY, JSON.stringify(all));
+    window.dispatchEvent(new Event('onda:prefs')); // se guarda en tu cuenta
+  };
+  const order = sortedOrder(tracks, mode, newestLast);
   const words = fold(q).split(/\s+/).filter(Boolean);
-  const idx = tracks.map((_, i) => i).filter((i) => {
+  const idx = order.filter((i) => {
     if (!words.length) return true;
     const t = tracks[i];
     const hay = fold(`${t.title} ${t.artist} ${t.album ?? ''}`);
@@ -44,15 +93,25 @@ function FilteredRows({ tracks, source, onRemove, removeLabel }: { tracks: Track
   const shown = idx.map((i) => tracks[i]);
   return (
     <>
-      {tracks.length > 5 && (
+      {tracks.length > 1 && (
         <div className="list-search">
-          <input
+          <label className="list-sort">
+            <span className="sr-only">Ordenar por</span>
+            <select value={mode} onChange={(e) => setMode(e.target.value as SortMode)} aria-label="Ordenar por">
+              {SORTS.map(([m, label]) => (
+                <option key={m} value={m}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {tracks.length > 5 && <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={`Buscar en ${tracks.length} canciones`}
             aria-label="Buscar en la lista"
-          />
+          />}
           {q && <span className="muted small">{idx.length ? `${idx.length} de ${tracks.length}` : 'Ninguna coincide'}</span>}
         </div>
       )}
@@ -60,8 +119,8 @@ function FilteredRows({ tracks, source, onRemove, removeLabel }: { tracks: Track
         tracks={shown}
         numbered
         source={source}
-        // al tocar una canción encontrada suena la lista entera desde ella
-        onPlay={(i) => controls.playList(tracks, idx[i], source)}
+        // al tocar una canción suena la lista entera, en el orden elegido, desde ella
+        onPlay={(i) => controls.playList(order.map((k) => tracks[k]), order.indexOf(idx[i]), source)}
         onRemove={onRemove}
         removeLabel={removeLabel}
       />
@@ -129,7 +188,7 @@ export function LikedView() {
       </Hero>
       {!favs.length && <p className="muted block">Pulsa ♥ en cualquier canción para guardarla aquí.</p>}
       <section className="block">
-        <FilteredRows tracks={favs} source="Tus favoritos" onRemove={(t) => library.toggleFav(t)} removeLabel="Quitar de favoritos" />
+        <FilteredRows listId="liked" newestLast={false} tracks={favs} source="Tus favoritos" onRemove={(t) => library.toggleFav(t)} removeLabel="Quitar de favoritos" />
       </section>
     </div>
   );
@@ -183,7 +242,7 @@ export function PlaylistView({ id }: { id: string }) {
       </Hero>
       {!p.tracks.length && <p className="muted block">Lista vacía. Añade canciones desde el menú ⋯ de cualquier canción.</p>}
       <section className="block">
-        <FilteredRows tracks={p.tracks} source={p.name} onRemove={(t) => library.removeFromPlaylist(p.id, trackKey(t))} />
+        <FilteredRows listId={p.id} tracks={p.tracks} source={p.name} onRemove={(t) => library.removeFromPlaylist(p.id, trackKey(t))} />
       </section>
       <ListRecs p={p} />
     </div>

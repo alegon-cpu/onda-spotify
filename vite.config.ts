@@ -2,6 +2,25 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
+import changelog from './src/changelog.json' with { type: 'json' };
+
+// /version.json: la versión publicada y sus novedades. La app la mira para saber si hay que actualizar.
+const versionFile = (): Plugin => {
+  const body = () => JSON.stringify({ version: pkg.version, notes: changelog.find((c) => c.version === pkg.version)?.notes ?? [] });
+  return {
+    name: 'onda-version',
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        res.setHeader('content-type', 'application/json');
+        res.setHeader('cache-control', 'no-store');
+        res.end(body());
+      });
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: body() });
+    },
+  };
+};
 
 // Servicios externos que NUNCA deben pasar por la caché del service worker.
 const EXTERNAL = /^https:\/\/([\w-]+\.)*(googleapis\.com|youtube\.com|youtube-nocookie\.com|ytimg\.com|googlevideo\.com|deezer\.com|dzcdn\.net)\//;
@@ -31,8 +50,11 @@ export default defineConfig({
   plugins: [
     react(),
     devApi(),
+    versionFile(),
     VitePWA({
       registerType: 'prompt',
+      // lo registra UpdatePrompt (no en la app de Android, que siempre carga lo último)
+      injectRegister: false,
       manifest: {
         name: 'Onda — tu música',
         short_name: 'Onda',

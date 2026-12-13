@@ -14,6 +14,8 @@ export interface Track {
   album?: string;
   albumId?: number;
   bpm?: number;
+  /** cuándo se metió en la lista o en favoritos (ms) */
+  addedAt?: number;
 }
 
 export interface Playlist {

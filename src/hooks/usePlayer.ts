@@ -460,6 +460,29 @@ export function usePlayer(hostId: string) {
       p.seekTo(t / 1000, true);
     },
     jumpTo: (i: number) => void go(i),
+    /** Segundo exacto de la canción (aunque la app esté minimizada y la barra no se mueva). */
+    timeMs: () => {
+      try {
+        const t = playerRef.current?.getCurrentTime();
+        if (t != null && s.current.current && resumeAt.current == null) return t * 1000;
+      } catch {
+        /* reproductor sin cargar */
+      }
+      return position.get();
+    },
+    /** Pone esta cola tal cual (sin barajar), en esa canción y ese segundo. Para pasar la música entre aparatos. */
+    restore: (q: Track[], i: number, posMs: number, from: string, play: boolean) => {
+      if (!q[i]) return;
+      setSource(from);
+      setQueue(q);
+      s.current.queue = q;
+      if (play) return void go(i, q, posMs);
+      playerRef.current?.pauseVideo();
+      setIndex(i);
+      setDur(q[i].durationMs);
+      position.set(posMs);
+      resumeAt.current = posMs;
+    },
   };
 
   const state: PlayerState = { queue, index, current, isPlaying, durationMs, volume, shuffle, ready, loading, error, bpm, repeat, source };

@@ -1,0 +1,14 @@
+[
+  {
+    "version": "1.7.0",
+    "notes": [
+      "Controla desde el móvil lo que suena en el PC (y al revés) con tu cuenta",
+      "Ordena tus listas por fecha, título, artista, álbum o duración",
+      "Aviso de actualización nuevo, con lo que trae cada versión"
+    ]
+  },
+  {
+    "version": "1.6.3",
+    "notes": ["Buscador dentro de las listas", "Nunca suenan recopilatorios de una hora"]
+  }
+]

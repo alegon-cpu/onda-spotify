@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DeviceButton } from './Connect';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { useRouter } from '../hooks/useRouter';
 import { dominantColor } from '../lib/color';
@@ -197,6 +198,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
           <span className="small muted">REPRODUCIENDO DESDE</span>
           <strong className="ellipsis">{state.source || 'Tu cola'}</strong>
         </div>
+        <DeviceButton />
         <button className="icon-btn" onClick={() => setMenu(true)} aria-label="Más opciones">
           <MoreIcon size={24} />
         </button>

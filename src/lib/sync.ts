@@ -23,9 +23,9 @@ interface Store<T> {
 
 const CHUNK = 700_000;
 const MAX_PLAYS_UP = 5000;
-const PREF_KEYS = ['onda.shuffle', 'onda.repeat', 'onda.volume', 'onda.panel', 'onda.libSort', 'onda.libView', 'onda.session'];
+const PREF_KEYS = ['onda.shuffle', 'onda.repeat', 'onda.volume', 'onda.panel', 'onda.libSort', 'onda.libView', 'onda.session', 'onda.listSort'];
 
-const DEVICE = (() => {
+export const DEVICE = (() => {
   let d = localStorage.getItem('onda.device');
   if (!d) {
     d = Math.random().toString(36).slice(2, 10);

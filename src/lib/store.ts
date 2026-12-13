@@ -79,16 +79,16 @@ export const library = {
   isFav: (t: Track) => favoritesStore.get().some((x) => trackKey(x) === trackKey(t)),
   toggleFav(t: Track) {
     const k = trackKey(t);
-    favoritesStore.set((f) => (f.some((x) => trackKey(x) === k) ? f.filter((x) => trackKey(x) !== k) : [t, ...f]));
+    favoritesStore.set((f) => (f.some((x) => trackKey(x) === k) ? f.filter((x) => trackKey(x) !== k) : [{ ...t, addedAt: Date.now() }, ...f]));
   },
   createPlaylist(name: string, first?: Track) {
-    const p: Playlist = { id: crypto.randomUUID(), name, tracks: first ? [first] : [], createdAt: Date.now() };
+    const p: Playlist = { id: crypto.randomUUID(), name, tracks: first ? [{ ...first, addedAt: Date.now() }] : [], createdAt: Date.now() };
     playlistsStore.set((ps) => [p, ...ps]);
     return p;
   },
   addToPlaylist(pid: string, t: Track) {
     playlistsStore.set((ps) =>
-      ps.map((p) => (p.id === pid && !p.tracks.some((x) => trackKey(x) === trackKey(t)) ? { ...p, tracks: [...p.tracks, t] } : p)),
+      ps.map((p) => (p.id === pid && !p.tracks.some((x) => trackKey(x) === trackKey(t)) ? { ...p, tracks: [...p.tracks, { ...t, addedAt: Date.now() }] } : p)),
     );
   },
   removeFromPlaylist(pid: string, key: string) {

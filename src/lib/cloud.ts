@@ -6,6 +6,7 @@
 //   users/{uid}/following/{uid2} a quién sigue (tus amigos)
 //   usernames/{usuario}          { uid } para que cada @usuario sea único y se pueda buscar
 //   users/{uid}/library/...      tu biblioteca y ajustes (privado, ver sync.ts)
+//   users/{uid}/devices|commands tus aparatos y sus órdenes (privado, ver remote.ts)
 import { useSyncExternalStore } from 'react';
 import type { Auth, User } from 'firebase/auth';
 import type { Firestore, Unsubscribe } from 'firebase/firestore';
@@ -99,9 +100,11 @@ async function boot() {
     profileUnsub = null;
     if (!u) {
       void import('./sync').then((s) => s.stopSync());
+      void import('./remote').then((r) => r.stopRemote());
       return setAccount({ status: 'out', user: null, profile: null });
     }
     void import('./sync').then((s) => s.startSync(db, m.fs, u.uid));
+    void import('./remote').then((r) => r.startRemote(db, m.fs, u.uid));
     setAccount({ status: 'in', user: { uid: u.uid, email: u.email ?? '', verified: u.emailVerified }, profile: account.profile?.uid === u.uid ? account.profile : null });
     profileUnsub = m.fs.onSnapshot(m.fs.doc(db, 'users', u.uid), (snap) => {
       setAccount({ profile: snap.exists() ? toProfile(u.uid, snap.data()) : null });
@@ -235,6 +238,9 @@ export async function deleteAccount() {
     const sync = await import('./sync');
     sync.stopSync();
     await sync.deleteRemoteLibrary(db, m.fs, uid);
+    const remote = await import('./remote');
+    remote.stopRemote();
+    await remote.deleteRemoteDevices(db, m.fs, uid);
     const following = await m.fs.getDocs(m.fs.collection(db, 'users', uid, 'following'));
     await Promise.all(following.docs.map((d) => m.fs.deleteDoc(d.ref)));
     if (username) await m.fs.deleteDoc(m.fs.doc(db, 'usernames', username));

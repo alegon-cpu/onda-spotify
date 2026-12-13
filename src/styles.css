@@ -850,3 +850,43 @@ body { background: var(--bg); }
 .list-search { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
 .list-search input { flex: 1; max-width: 420px; padding: 10px 14px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .12); background: rgb(255 255 255 / .06); color: inherit; font: inherit; }
 .list-search input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.list-search { flex-wrap: wrap; }
+.list-sort select { padding: 9px 12px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .12); background: rgb(30 27 54); color: inherit; font: inherit; cursor: pointer; }
+.list-sort select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- Aviso de actualización (v2) ---- */
+.update-card { width: min(400px, 100%); text-align: left; align-items: stretch; padding: 26px 24px 22px; background: linear-gradient(160deg, rgb(44 38 80 / .98), rgb(24 21 44 / .98)); }
+.update-card .update-ring { align-self: center; }
+.update-card h2 { text-align: center; }
+.update-notes { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.update-notes li { position: relative; padding-left: 22px; line-height: 1.4; }
+.update-notes li::before { content: ''; position: absolute; left: 4px; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 10px var(--accent-2); }
+.update-desc { text-align: center; margin: 8px 0 4px; color: var(--muted); }
+.update-actions { display: grid; gap: 8px; }
+.update-actions .btn { width: 100%; justify-content: center; }
+.update-ring.busy { background: conic-gradient(var(--accent-2) 25%, rgb(255 255 255 / .1) 0); animation: upd-spin .9s linear infinite; }
+@keyframes upd-spin { to { transform: rotate(1turn); } }
+.update-toast { position: fixed; z-index: 900; left: 50%; bottom: calc(110px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(420px, calc(100% - 24px)); padding: 12px 14px; border-radius: 16px; background: rgb(36 31 66 / .97); border: 1px solid rgb(255 255 255 / .12); box-shadow: 0 18px 50px rgb(0 0 0 / .5); animation: fadein .25s; }
+.update-toast-row { display: flex; align-items: center; gap: 10px; }
+.update-toast-row > span { flex: 1; }
+.update-toast .update-notes { margin-top: 10px; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .update-ring.busy { animation: none; } }
+
+/* ---- Onda Connect ---- */
+.devices-btn { position: relative; }
+.devices-btn.on { color: var(--accent-2); }
+.devices-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
+.devices-sheet h3 { margin: 0 0 4px; }
+.devices-list { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+.device { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; border: 1px solid transparent; background: rgb(255 255 255 / .05); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.device:hover { background: rgb(255 255 255 / .09); }
+.device.current { border-color: var(--accent-2); color: var(--accent-2); }
+.device-text { flex: 1; min-width: 0; display: grid; }
+.device-text .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.device-name { font-weight: 700; color: var(--text, #fff); }
+.connect-bar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(var(--player-h, 96px) + 10px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 8px 10px 8px 14px; border-radius: 999px; background: rgb(36 31 66 / .96); border: 1px solid rgb(255 255 255 / .12); box-shadow: 0 10px 30px rgb(0 0 0 / .45); font-size: 14px; }
+.connect-bar.on { background: color-mix(in srgb, var(--accent-2) 22%, rgb(30 27 54)); border-color: var(--accent-2); }
+.connect-bar > svg { flex: none; color: var(--accent-2); }
+.connect-text, .connect-bar > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.connect-bar .btn { flex: none; }
