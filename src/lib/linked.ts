@@ -1,21 +1,28 @@
 // Listas enlazadas: listas importadas de Spotify, Deezer o YouTube que se mantienen al día solas.
 // Cuando la original cambia, aquí entran las canciones nuevas y se van las que se quitaron allí.
 // Lo que quitas aquí no vuelve, y lo que añades tú aquí se queda (al final de la lista).
-import { importFrom } from './importer';
-import { createStore, playlistsStore } from './store';
-import type { Playlist, Track } from './types';
+import { detectSource, importFrom, srcKey } from "./importer";
+import { createStore, playlistsStore } from "./store";
+import { trackKey, type LinkSource, type Playlist, type Track } from "./types";
 
 /** Cada cuánto se mira la original (YouTube gasta cupo: menos a menudo). */
-const EVERY = { spotify: 30 * 60_000, deezer: 30 * 60_000, youtube: 6 * 3600_000 } as const;
+const EVERY = {
+  spotify: 30 * 60_000,
+  deezer: 30 * 60_000,
+  youtube: 6 * 3600_000,
+} as const;
 /** Al abrir una lista enlazada se comprueba si hace más de esto. */
 const ON_OPEN = 5 * 60_000;
 
 /** Qué listas se están actualizando ahora, y el último error de cada una. */
-export const linkState = createStore<Record<string, { busy?: boolean; error?: string }>>('onda.linkState', {});
+export const linkState = createStore<
+  Record<string, { busy?: boolean; error?: string }>
+>("onda.linkState", {});
 
 linkState.set({}); // al abrir la app no hay nada a medias
 
-const setState = (id: string, v: { busy?: boolean; error?: string }) => linkState.set((s) => ({ ...s, [id]: v }));
+const setState = (id: string, v: { busy?: boolean; error?: string }) =>
+  linkState.set((s) => ({ ...s, [id]: v }));
 
 export async function refreshPlaylist(id: string): Promise<void> {
   const p = playlistsStore.get().find((x) => x.id === id);
@@ -23,7 +30,9 @@ export async function refreshPlaylist(id: string): Promise<void> {
   setState(id, { busy: true });
   try {
     const link = p.link;
-    const known = new Map(p.tracks.filter((t) => t.src).map((t) => [t.src!, t] as const));
+    const known = new Map(
+      p.tracks.filter((t) => t.src).map((t) => [t.src!, t] as const),
+    );
     const r = await importFrom(link.url, () => {}, known);
     const hidden = new Set(link.hidden ?? []);
     const now = Date.now();
@@ -35,18 +44,32 @@ export async function refreshPlaylist(id: string): Promise<void> {
       const had = known.get(t.src);
       fresh.push(had ?? { ...t, addedAt: now });
     }
-    const added = fresh.filter((t) => !known.has(t.src!)).length;
-    const removed = [...known.keys()].filter((k) => !seen.has(k) && !hidden.has(k)).length;
+    const freshKeys = new Set(fresh.map(trackKey));
+    const added = fresh.filter(
+      (t) =>
+        !known.has(t.src!) &&
+        !p.tracks.some((x) => !x.src && trackKey(x) === trackKey(t)),
+    ).length;
+    const removed = [...known.keys()].filter(
+      (k) => !seen.has(k) && !hidden.has(k),
+    ).length;
     // la lista pudo cambiar mientras se leía la original: se aplica sobre la última versión
     playlistsStore.set((ps) =>
       ps.map((x) => {
         if (x.id !== id || !x.link) return x;
-        const mine = x.tracks.filter((t) => !t.src); // las que añadiste tú
+        // las que añadiste tú (si la original ya la tiene, no se repite)
+        const mine = x.tracks.filter(
+          (t) => !t.src && !freshKeys.has(trackKey(t)),
+        );
         const stillHidden = new Set(x.link.hidden ?? []);
         return {
           ...x,
           tracks: [...fresh.filter((t) => !stillHidden.has(t.src!)), ...mine],
-          link: { ...x.link, syncedAt: now, last: added || removed ? { added, removed, at: now } : x.link.last },
+          link: {
+            ...x.link,
+            syncedAt: now,
+            last: added || removed ? { added, removed, at: now } : x.link.last,
+          },
         };
       }),
     );
@@ -54,16 +77,84 @@ export async function refreshPlaylist(id: string): Promise<void> {
   } catch (e) {
     setState(id, { error: (e as Error).message });
     // no reintentar en bucle: se vuelve a probar en la siguiente vuelta
-    playlistsStore.set((ps) => ps.map((x) => (x.id === id && x.link ? { ...x, link: { ...x.link, syncedAt: Date.now() } } : x)));
+    playlistsStore.set((ps) =>
+      ps.map((x) =>
+        x.id === id && x.link
+          ? { ...x, link: { ...x.link, syncedAt: Date.now() } }
+          : x,
+      ),
+    );
   }
 }
 
-const due = (p: Playlist, every = EVERY[p.link!.source]) => Date.now() - p.link!.syncedAt > every;
+/**
+ * Enlaza una lista que ya tenías con una de Spotify, Deezer o YouTube. Las canciones que ya
+ * estaban y también están en la original se quedan (no se vuelven a buscar); las que solo tenías
+ * tú se quedan al final; y entran las que faltan de la original.
+ */
+export async function linkPlaylist(id: string, url: string) {
+  const source = detectSource(url);
+  if (source !== "spotify" && source !== "deezer" && source !== "youtube") {
+    throw new Error(
+      "Pega el enlace de una lista pública de Spotify, Deezer, YouTube o YouTube Music.",
+    );
+  }
+  // qué canciones tiene la original (sin buscarlas todavía)
+  let keys: Set<string>;
+  setState(id, { busy: true });
+  try {
+    if (source === "spotify") {
+      const r = await fetch(
+        `/api/spotify?url=${encodeURIComponent(url.trim())}`,
+      );
+      const data = await r
+        .json()
+        .catch(() => ({ error: "No se pudo conectar con Spotify." }));
+      if (!r.ok || data.error)
+        throw new Error(data.error ?? "No se pudo leer la lista de Spotify.");
+      keys = new Set(
+        (data.tracks as { title: string; artist: string }[]).map((t) =>
+          srcKey(t.title, t.artist),
+        ),
+      );
+    } else {
+      const r = await importFrom(url, () => {});
+      keys = new Set(r.tracks.map((t) => t.src!));
+    }
+  } finally {
+    setState(id, {});
+  }
+  const keyOf = (t: Track) =>
+    source === "spotify" ? srcKey(t.title, t.artist) : trackKey(t);
+  playlistsStore.set((ps) =>
+    ps.map((p) =>
+      p.id !== id
+        ? p
+        : {
+            ...p,
+            link: {
+              url: url.trim(),
+              source: source as LinkSource,
+              syncedAt: 0,
+            },
+            tracks: p.tracks.map((t) => {
+              const k = keyOf(t);
+              return keys.has(k) ? { ...t, src: k } : { ...t, src: undefined };
+            }),
+          },
+    ),
+  );
+  await refreshPlaylist(id);
+}
+
+const due = (p: Playlist, every = EVERY[p.link!.source]) =>
+  Date.now() - p.link!.syncedAt > every;
 
 /** Al abrir una lista enlazada: si hace un rato que no se mira, se mira ahora. */
 export function refreshIfStale(id: string) {
   const p = playlistsStore.get().find((x) => x.id === id);
-  if (p?.link && due(p, Math.min(ON_OPEN, EVERY[p.link.source]))) void refreshPlaylist(id);
+  if (p?.link && due(p, Math.min(ON_OPEN, EVERY[p.link.source])))
+    void refreshPlaylist(id);
 }
 
 let timer = 0;
@@ -72,7 +163,8 @@ export function startLinkedRefresh() {
   if (timer) return () => {};
   const round = async () => {
     if (document.hidden) return;
-    for (const p of playlistsStore.get()) if (p.link && due(p)) await refreshPlaylist(p.id);
+    for (const p of playlistsStore.get())
+      if (p.link && due(p)) await refreshPlaylist(p.id);
   };
   const first = window.setTimeout(round, 20_000);
   timer = window.setInterval(round, 10 * 60_000);
@@ -83,11 +175,15 @@ export function startLinkedRefresh() {
   };
 }
 
-export const sourceName = { spotify: 'Spotify', deezer: 'Deezer', youtube: 'YouTube' } as const;
+export const sourceName = {
+  spotify: "Spotify",
+  deezer: "Deezer",
+  youtube: "YouTube",
+} as const;
 
 export function ago(ms: number) {
   const m = Math.round((Date.now() - ms) / 60_000);
-  if (m < 1) return 'ahora mismo';
+  if (m < 1) return "ahora mismo";
   if (m < 60) return `hace ${m} min`;
   const h = Math.round(m / 60);
   if (h < 24) return `hace ${h} h`;

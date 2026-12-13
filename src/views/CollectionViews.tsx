@@ -1,6 +1,6 @@
 // Páginas de listas: mixes, favoritos y listas propias.
 import { useEffect, useState } from 'react';
-import { ago, linkState, refreshIfStale, refreshPlaylist, sourceName } from '../lib/linked';
+import { ago, linkPlaylist, linkState, refreshIfStale, refreshPlaylist, sourceName } from '../lib/linked';
 import { buildMix, cachedHome, hueOf, recommendForList } from '../lib/recs';
 import { Art } from '../components/Art';
 import type { Playlist } from '../lib/types';
@@ -199,6 +199,7 @@ export function PlaylistView({ id }: { id: string }) {
   const lists = useStore(playlistsStore);
   const { back } = useRouter();
   const p = lists.find((x) => x.id === id);
+  const linking = !!useStore(linkState)[id]?.busy;
   useEffect(() => refreshIfStale(id), [id]);
   if (!p) return <p className="muted">Esta lista ya no existe.</p>;
   const covers = p.tracks.slice(0, 4).map(art);
@@ -229,6 +230,21 @@ export function PlaylistView({ id }: { id: string }) {
           >
             Renombrar
           </button>
+          {!p.link && (
+            <button
+              className="btn btn-outline"
+              disabled={linking}
+              title="Mantenerla al día con una lista de Spotify, Deezer o YouTube"
+              onClick={() => {
+                const url = window.prompt(
+                  'Pega el enlace de la lista de Spotify, Deezer o YouTube con la que quieres enlazarla. Las canciones que ya tienes se quedan, y entran las que falten.',
+                );
+                if (url?.trim()) linkPlaylist(p.id, url).catch((e) => window.alert((e as Error).message));
+              }}
+            >
+              {linking ? 'Enlazando…' : 'Enlazar'}
+            </button>
+          )}
           <button
             className="btn btn-outline"
             onClick={() => {

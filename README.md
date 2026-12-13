@@ -36,7 +36,8 @@ Funciones:
 >
 > **Listas enlazadas** (1.8.0): al importar una lista de Spotify, Deezer o YouTube con «Mantenerla al día», Onda
 > mira la original cada 30 min (YouTube, cada 6 h) y al abrirla, y añade o quita las mismas canciones (`src/lib/linked.ts`).
-> Lo que quitas aquí no vuelve; lo que añades tú se queda al final.
+> Lo que quitas aquí no vuelve; lo que añades tú se queda al final. Una lista que ya tenías se enlaza con su botón
+> «Enlazar» (1.8.1): se quedan sus canciones y entran las que falten de la original.
 
 ## Limitaciones (de YouTube, no de la app)
 

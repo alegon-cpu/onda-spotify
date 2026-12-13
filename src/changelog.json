@@ -1,5 +1,9 @@
 [
   {
+    "version": "1.8.1",
+    "notes": ["Enlaza con Spotify, Deezer o YouTube una lista que ya tenías (botón «Enlazar» de la lista)"]
+  },
+  {
     "version": "1.8.0",
     "notes": [
       "Listas enlazadas: importa una lista de Spotify, Deezer o YouTube y se mantiene al día sola",
