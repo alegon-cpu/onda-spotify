@@ -167,6 +167,15 @@ public class MainActivity extends BridgeActivity {
                 origins.add("https://m.youtube.com");
                 WebViewCompat.addDocumentStartJavaScript(webView, script, origins);
             } catch (Exception ignored) {}
+            // Volumen por encima del 100 % (hasta 200 %)
+            try (InputStream in = getAssets().open("yt-boost.js")) {
+                String script = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                Set<String> origins = new HashSet<>();
+                origins.add("https://www.youtube-nocookie.com");
+                origins.add("https://www.youtube.com");
+                origins.add("https://m.youtube.com");
+                WebViewCompat.addDocumentStartJavaScript(webView, script, origins);
+            } catch (Exception ignored) {}
         }
     }
 

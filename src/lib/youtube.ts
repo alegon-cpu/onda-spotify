@@ -129,8 +129,8 @@ export async function searchTracks(q: string): Promise<Track[]> {
 
 // ---------------- Canciones del catálogo → vídeo de YouTube ----------------
 
-// v2: se vuelven a buscar todas para quedarse con el audio de la canción y no con el videoclip
-const RESOLVED_KEY = 'onda.resolved3';
+// v4: se vuelven a buscar todas (antes una canción podía quedarse con otra del mismo canal)
+const RESOLVED_KEY = 'onda.resolved4';
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -139,7 +139,20 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9 ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-const BAD = ['live', 'en vivo', 'directo', 'cover', 'karaoke', 'remix', '8d', 'sped up', 'slowed', 'reverb', 'instrumental', 'tutorial', 'reaction', 'nightcore', 'piano', 'acoustic'];
+const BAD = ['live', 'en vivo', 'directo', 'cover', 'karaoke', 'remix', '8d', 'sped up', 'slowed', 'reverb', 'instrumental', 'tutorial', 'reaction', 'nightcore', 'piano', 'acoustic', 'mashup', 'extended', ' loop', ' but ', ' edit '];
+
+/** Título sin "(feat. …)", "[Remastered]" ni " - From …", para compararlo con el del vídeo. */
+const coreTitle = (s: string) => norm(s.replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-\s+.*$/, '')) || norm(s);
+
+/** ¿El vídeo es esta canción? (están casi todas las palabras del título) */
+function sameSong(want: string, title: string) {
+  if (!want) return true;
+  if (title.includes(want)) return true;
+  const words = want.split(' ').filter((w) => w.length > 1);
+  if (!words.length) return false;
+  const have = new Set(title.split(' '));
+  return words.filter((w) => have.has(w)).length / words.length >= 0.75;
+}
 
 function resolvedMap(): Record<string, string | string[]> {
   try {
@@ -182,14 +195,16 @@ interface Candidate {
 
 /** Ordena los vídeos encontrados según lo que se parecen a la canción buscada. */
 function rank(t: Track, items: Candidate[]) {
-  const wantT = norm(t.title);
+  const wantT = coreTitle(t.title);
   const wantA = norm(t.artist);
-  const origHasBad = BAD.filter((b) => wantT.includes(b));
+  const origHasBad = BAD.filter((b) => ` ${norm(t.title)} `.includes(b));
   return items
     .map((it, i) => {
       const title = norm(decode(it.title));
       const ch = norm(decode(it.channel));
       let score = 10 - i; // el orden de YouTube cuenta
+      // Otra canción (aunque sea del mismo artista o de su canal oficial): nunca
+      if (!sameSong(wantT, title)) return null;
       // Canal "Artista - Topic": la canción tal cual, sin intros ni escenas del videoclip
       if (/ topic$/.test(ch)) score += 12;
       if (ch && (ch.includes(wantA) || wantA.includes(ch.replace(/ ?vevo$/, '')))) score += 4;
@@ -199,7 +214,7 @@ function rank(t: Track, items: Candidate[]) {
       else if (/lyric|letra/.test(title)) score += 3;
       // Videoclips: suelen llevar intros, escenas o finales distintos
       if (/official (music )?video|music video|video ?clip|video oficial|videoclip oficial|\bmv\b|\bm\/v\b|official visualizer|short film|cortometraje/.test(title)) score -= 7;
-      for (const b of BAD) if (title.includes(b) && !origHasBad.includes(b)) score -= 6;
+      for (const b of BAD) if (` ${title} `.includes(b) && !origHasBad.includes(b)) score -= 6;
       const d = it.durationMs;
       if (d === -1) score -= 20;
       else if (d != null && d > 0) {

@@ -76,6 +76,39 @@ export function Transport({ big }: { big?: boolean }) {
   );
 }
 
+/** Volumen: hasta 200 % en las apps de PC y Android (por encima del 100 % se pinta en naranja). */
+export function Volume({ big = false }: { big?: boolean }) {
+  const { state, controls } = usePlayerCtx();
+  const [last, setLast] = useState(70);
+  const v = state.volume;
+  return (
+    <label className={`volume ${big ? 'volume-big' : ''}`}>
+      <button
+        className="icon-btn sm"
+        onClick={() => {
+          if (v) setLast(v);
+          controls.setVolume(v ? 0 : last || 70);
+        }}
+        aria-label={v ? 'Silenciar' : 'Quitar silencio'}
+      >
+        <VolumeIcon size={20} />
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={MAX_VOLUME}
+        value={v}
+        title={`${v} %`}
+        className={v > 100 ? 'boost' : ''}
+        style={{ ['--p' as string]: `${(v / MAX_VOLUME) * 100}%` }}
+        onChange={(e) => controls.setVolume(Number(e.target.value))}
+        aria-label="Volumen"
+      />
+      {big && <span className={`volume-pct ${v > 100 ? 'boost' : ''}`}>{v} %</span>}
+    </label>
+  );
+}
+
 export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => void; panelOpen: boolean; onTogglePanel: () => void }) {
   const { state, controls } = usePlayerCtx();
   const t = state.current;
@@ -136,22 +169,7 @@ export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => 
         <button className={`icon-btn ${panelOpen ? 'on' : ''}`} onClick={onTogglePanel} aria-label="Panel Reproduciendo" title="Reproduciendo y cola">
           <QueueIcon size={20} />
         </button>
-        <label className="volume">
-          <button className="icon-btn sm" onClick={() => controls.setVolume(state.volume ? 0 : 70)} aria-label="Silenciar">
-            <VolumeIcon size={20} />
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={MAX_VOLUME}
-            value={state.volume}
-            title={`${state.volume} %`}
-            className={state.volume > 100 ? 'boost' : ''}
-            style={{ ['--p' as string]: `${(state.volume / MAX_VOLUME) * 100}%` }}
-            onChange={(e) => controls.setVolume(Number(e.target.value))}
-            aria-label="Volumen"
-          />
-        </label>
+        <Volume />
         <button className="icon-btn" onClick={onOpen} aria-label="Pantalla completa" title="Pantalla Reproduciendo (F)">
           <ExpandIcon size={18} />
         </button>

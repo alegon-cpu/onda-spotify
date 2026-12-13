@@ -603,7 +603,7 @@ kbd { font-family: var(--font); font-size: 12px; background: var(--bg); border: 
   animation: amb-in 1.6s var(--ease);
 }
 @keyframes amb-in { from { opacity: 0; } }
-.ambient-blob { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(90px); opacity: .32; transition: background 2s; }
+.ambient-blob { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(90px); opacity: .32; transition: background 2s; will-change: transform; }
 .ambient-blob.a { left: -18vmax; top: -22vmax; background: color-mix(in srgb, var(--amb) 80%, var(--accent)); animation: drift-a 38s ease-in-out infinite alternate; }
 .ambient-blob.b { right: -20vmax; bottom: -26vmax; background: color-mix(in srgb, var(--amb) 45%, var(--accent-2)); opacity: .22; animation: drift-b 46s ease-in-out infinite alternate; }
 @keyframes drift-a { to { transform: translate(14vmax, 10vmax) scale(1.1); } }
@@ -821,7 +821,7 @@ body { background: var(--bg); }
 
 /* ---- Pantalla Reproduciendo: luces que laten y cambian de color con la música ---- */
 .np-screen { --beat: 0; --hue: 0; isolation: isolate; }
-.np-aura { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; filter: hue-rotate(calc(var(--hue) * 1deg)); }
+.np-aura { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .aura { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; opacity: calc(.18 + var(--beat) * .45); transform: translate(-50%, -50%) scale(calc(.85 + var(--beat) * .35)); will-change: transform, opacity; }
 .aura.a { left: 18%; top: 22%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 80%, transparent), transparent); }
 .aura.b { left: 85%; top: 70%; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-2) 70%, transparent), transparent); }
@@ -890,3 +890,23 @@ body { background: var(--bg); }
 .connect-bar > svg { flex: none; color: var(--accent-2); }
 .connect-text, .connect-bar > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .connect-bar .btn { flex: none; }
+
+/* ---- Listas enlazadas ---- */
+.import-keep { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: rgb(255 255 255 / .05); cursor: pointer; }
+.import-keep input { margin-top: 3px; accent-color: var(--accent-2); }
+.import-keep > span { display: grid; gap: 2px; }
+.link-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 14px; border-radius: 14px; background: rgb(255 255 255 / .05); border: 1px solid rgb(255 255 255 / .08); font-size: 14px; }
+.link-text { color: var(--muted); min-width: 0; }
+.link-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Volumen en la pantalla Reproduciendo */
+.volume.volume-big { width: 100%; max-width: 340px; margin: 4px auto 0; gap: 8px; }
+.volume.volume-big input { flex: 1; }
+.volume-pct { min-width: 46px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.volume-pct.boost { color: #ffb347; }
+
+/* Visualizador grande: más ancho que la columna, para que llegue más lejos a los lados */
+.np-viz { width: calc(100% + 120px) !important; max-width: none; margin-left: -60px; margin-right: -60px; }
+@media (max-width: 700px) {
+  .np-viz { width: calc(100% + 40px) !important; margin-left: -20px; margin-right: -20px; }
+}

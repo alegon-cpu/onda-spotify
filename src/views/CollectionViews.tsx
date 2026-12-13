@@ -1,5 +1,6 @@
 // Páginas de listas: mixes, favoritos y listas propias.
 import { useEffect, useState } from 'react';
+import { ago, linkState, refreshIfStale, refreshPlaylist, sourceName } from '../lib/linked';
 import { buildMix, cachedHome, hueOf, recommendForList } from '../lib/recs';
 import { Art } from '../components/Art';
 import type { Playlist } from '../lib/types';
@@ -198,6 +199,7 @@ export function PlaylistView({ id }: { id: string }) {
   const lists = useStore(playlistsStore);
   const { back } = useRouter();
   const p = lists.find((x) => x.id === id);
+  useEffect(() => refreshIfStale(id), [id]);
   if (!p) return <p className="muted">Esta lista ya no existe.</p>;
   const covers = p.tracks.slice(0, 4).map(art);
   return (
@@ -213,7 +215,7 @@ export function PlaylistView({ id }: { id: string }) {
             {!covers.length && <span className="mosaic-empty">♪</span>}
           </div>
         }
-        kicker="Lista"
+        kicker={p.link ? `Lista enlazada con ${sourceName[p.link.source]}` : 'Lista'}
         title={p.name}
         meta={`${p.tracks.length} canciones${duration(p.tracks)} · creada el ${new Date(p.createdAt).toLocaleDateString('es-ES')}`}
       >
@@ -240,11 +242,59 @@ export function PlaylistView({ id }: { id: string }) {
           </button>
         </Actions>
       </Hero>
-      {!p.tracks.length && <p className="muted block">Lista vacía. Añade canciones desde el menú ⋯ de cualquier canción.</p>}
+      {p.link && <LinkBar p={p} />}
+      {!p.tracks.length && !p.link && <p className="muted block">Lista vacía. Añade canciones desde el menú ⋯ de cualquier canción.</p>}
       <section className="block">
         <FilteredRows listId={p.id} tracks={p.tracks} source={p.name} onRemove={(t) => library.removeFromPlaylist(p.id, trackKey(t))} />
       </section>
       <ListRecs p={p} />
+    </div>
+  );
+}
+
+/** Lista enlazada: cuándo se actualizó, qué cambió, y botones para actualizar o desenlazar. */
+function LinkBar({ p }: { p: Playlist }) {
+  const st = useStore(linkState)[p.id] ?? {};
+  const link = p.link!;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const iv = window.setInterval(() => tick((n) => n + 1), 30_000);
+    return () => window.clearInterval(iv);
+  }, []);
+  const last = link.last && Date.now() - link.last.at < 7 * 86400_000 ? link.last : null;
+  const changes = last
+    ? [last.added && `${last.added} nueva${last.added > 1 ? 's' : ''}`, last.removed && `${last.removed} quitada${last.removed > 1 ? 's' : ''}`].filter(Boolean).join(' y ')
+    : '';
+  return (
+    <div className="link-bar block" role="status">
+      <span className="link-text">
+        {st.busy ? (
+          <>Mirando la lista de {sourceName[link.source]}…</>
+        ) : st.error ? (
+          <span className="error">No se pudo actualizar: {st.error}</span>
+        ) : (
+          <>
+            Se actualiza sola con la original · comprobada {ago(link.syncedAt)}
+            {changes && <> · {changes} ({ago(last!.at)})</>}
+          </>
+        )}
+      </span>
+      <span className="link-actions">
+        <button className="btn btn-sm btn-outline" disabled={st.busy} onClick={() => void refreshPlaylist(p.id)}>
+          Actualizar ahora
+        </button>
+        <a className="btn btn-sm btn-ghost" href={link.url} target="_blank" rel="noreferrer">
+          Ver original
+        </a>
+        <button
+          className="btn btn-sm btn-ghost"
+          onClick={() => {
+            if (window.confirm('¿Dejar de mantenerla al día? Se queda como una lista normal con las canciones que tiene ahora.')) library.unlinkPlaylist(p.id);
+          }}
+        >
+          Desenlazar
+        </button>
+      </span>
     </div>
   );
 }

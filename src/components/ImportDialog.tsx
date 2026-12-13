@@ -20,6 +20,8 @@ export function ImportDialog() {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<[number, number]>([0, 0]);
   const [error, setError] = useState('');
+  /** mantenerla al día con la original */
+  const [keep, setKeep] = useState(true);
   const { go } = useRouter();
   const field = useRef<HTMLTextAreaElement>(null);
 
@@ -50,7 +52,10 @@ export function ImportDialog() {
       let name = r.name;
       for (let i = 2; names.includes(name); i++) name = `${r.name} (${i})`;
       const p = library.createPlaylist(name);
-      playlistsStore.set((ps) => ps.map((x) => (x.id === p.id ? { ...x, tracks: r.tracks } : x)));
+      const now = Date.now();
+      const tracks = r.tracks.map((t) => ({ ...t, addedAt: now }));
+      const link = keep && r.link ? { url: input.trim(), source: r.link, syncedAt: now } : undefined;
+      playlistsStore.set((ps) => ps.map((x) => (x.id === p.id ? { ...x, tracks, ...(link ? { link } : {}) } : x)));
       setOpen(false);
       go({ name: 'playlist', id: p.id });
     } catch (e) {
@@ -101,6 +106,15 @@ export function ImportDialog() {
             </span>
           )}
         </div>
+        {source && source !== 'text' && (
+          <label className="import-keep">
+            <input type="checkbox" checked={keep} disabled={busy} onChange={(e) => setKeep(e.target.checked)} />
+            <span>
+              <b>Mantenerla al día</b>
+              <span className="muted small">Si cambian la lista original, aquí se añaden y quitan las mismas canciones solas.</span>
+            </span>
+          </label>
+        )}
         <div className="btn-row end">
           <button className="btn btn-ghost" onClick={close} disabled={busy}>
             Cancelar

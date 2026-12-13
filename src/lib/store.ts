@@ -4,7 +4,7 @@ import { trackKey, type Play, type Playlist, type Settings, type Track } from '.
 
 type Listener = () => void;
 
-function createStore<T>(key: string, initial: T) {
+export function createStore<T>(key: string, initial: T) {
   let value: T = initial;
   try {
     const raw = localStorage.getItem(key);
@@ -92,7 +92,18 @@ export const library = {
     );
   },
   removeFromPlaylist(pid: string, key: string) {
-    playlistsStore.set((ps) => ps.map((p) => (p.id === pid ? { ...p, tracks: p.tracks.filter((x) => trackKey(x) !== key) } : p)));
+    playlistsStore.set((ps) =>
+      ps.map((p) => {
+        if (p.id !== pid) return p;
+        const gone = p.tracks.find((x) => trackKey(x) === key);
+        // en una lista enlazada, lo que quitas no vuelve al actualizarla
+        const link = p.link && gone?.src ? { ...p.link, hidden: [...new Set([...(p.link.hidden ?? []), gone.src])] } : p.link;
+        return { ...p, link, tracks: p.tracks.filter((x) => trackKey(x) !== key) };
+      }),
+    );
+  },
+  unlinkPlaylist(pid: string) {
+    playlistsStore.set((ps) => ps.map((p) => (p.id === pid ? { ...p, link: undefined } : p)));
   },
   renamePlaylist(pid: string, name: string) {
     playlistsStore.set((ps) => ps.map((p) => (p.id === pid ? { ...p, name } : p)));

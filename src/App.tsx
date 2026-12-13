@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ConnectBar } from './components/Connect';
 import { position, usePlayer } from './hooks/usePlayer';
 import { useConnected } from './hooks/useConnected';
+import { startLinkedRefresh } from './lib/linked';
 import { useMediaSession } from './hooks/useMediaSession';
 import { RouterContext, useRouterState, type Tab } from './hooks/useRouter';
 import { PlayerContext } from './hooks/usePlayerContext';
@@ -53,6 +54,8 @@ export default function App() {
   const player = usePlayer('yt-host');
   // Con tu cuenta, la barra puede estar controlando otro aparato (Onda Connect)
   const connected = useConnected(player);
+  // Listas enlazadas con Spotify, Deezer o YouTube: se mantienen al día mientras la app está abierta
+  useEffect(() => startLinkedRefresh(), []);
   const router = useRouterState();
   const { route, tab, go, back } = router;
   useMediaSession(player, settings.lockScreenControls);

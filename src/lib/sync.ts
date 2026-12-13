@@ -82,7 +82,10 @@ const DEFS: Record<Part, Def<any>> = {
       const local = new Map(l.map((p) => [p.id, p]));
       const out = r.map((p) => {
         const mine = local.get(p.id);
-        return mine ? { ...p, tracks: unionBy(p.tracks, mine.tracks, trackKey) } : p;
+        if (!mine) return p;
+        // listas enlazadas: manda la que se actualizó con la original más tarde
+        if (p.link || mine.link) return (mine.link?.syncedAt ?? 0) > (p.link?.syncedAt ?? 0) ? mine : p;
+        return { ...p, tracks: unionBy(p.tracks, mine.tracks, trackKey) };
       });
       return unionBy(out, l, (p) => p.id);
     },

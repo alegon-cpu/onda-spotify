@@ -1,7 +1,7 @@
 // Importar listas de otras apps: Spotify, YouTube / YouTube Music, Deezer o una lista de texto.
 import { catalog, fromDz, type DzTrack } from './deezer';
 import { playlistIdFromUrl, youtubePlaylist } from './youtube';
-import type { Track } from './types';
+import { trackKey, type LinkSource, type Track } from './types';
 
 export type Source = 'spotify' | 'youtube' | 'deezer' | 'text';
 
@@ -10,6 +10,8 @@ export interface Imported {
   tracks: Track[];
   /** canciones que no se encontraron en el catálogo (se buscarán en YouTube al sonar) */
   unmatched: number;
+  /** se puede enlazar (mantener al día con la original) */
+  link?: LinkSource;
 }
 
 export function detectSource(input: string): Source | null {
@@ -62,7 +64,14 @@ async function match(title: string, artist: string, durationMs = 0): Promise<{ t
   return { track: { id: '', title, artist, thumb: '', durationMs }, ok: false };
 }
 
-async function matchAll(items: { title: string; artist: string; durationMs?: number }[], onProgress: (done: number, total: number) => void) {
+/** Clave de una canción de la lista original (título + artista simplificados). */
+export const srcKey = (title: string, artist: string) => `${simplify(title)}|${simplify(artist)}`;
+
+async function matchAll(
+  items: { title: string; artist: string; durationMs?: number }[],
+  onProgress: (done: number, total: number) => void,
+  known?: Map<string, Track>,
+) {
   const out: Track[] = new Array(items.length);
   let done = 0;
   let unmatched = 0;
@@ -70,8 +79,15 @@ async function matchAll(items: { title: string; artist: string; durationMs?: num
   const worker = async () => {
     while (next < items.length) {
       const i = next++;
+      const key = srcKey(items[i].title, items[i].artist);
+      const had = known?.get(key);
+      if (had) {
+        out[i] = had;
+        onProgress(++done, items.length);
+        continue;
+      }
       const r = await match(items[i].title, items[i].artist, items[i].durationMs);
-      out[i] = r.track;
+      out[i] = { ...r.track, src: key };
       if (!r.ok) unmatched++;
       onProgress(++done, items.length);
     }
@@ -93,7 +109,11 @@ function parseText(text: string) {
     });
 }
 
-export async function importFrom(input: string, onProgress: (done: number, total: number) => void): Promise<Imported> {
+/**
+ * Lee una lista de Spotify, YouTube, Deezer o texto. `known` son canciones ya buscadas antes
+ * (por su clave de origen), para no volver a buscarlas al actualizar una lista enlazada.
+ */
+export async function importFrom(input: string, onProgress: (done: number, total: number) => void, known?: Map<string, Track>): Promise<Imported> {
   const s = input.trim();
   switch (detectSource(s)) {
     case 'spotify': {
@@ -101,22 +121,22 @@ export async function importFrom(input: string, onProgress: (done: number, total
       const data = await r.json().catch(() => ({ error: 'No se pudo conectar con Spotify.' }));
       if (!r.ok || data.error) throw new Error(data.error ?? 'No se pudo leer la lista de Spotify.');
       if (!data.tracks.length) throw new Error('La lista de Spotify está vacía.');
-      const { tracks, unmatched } = await matchAll(data.tracks, onProgress);
-      return { name: data.name, tracks, unmatched };
+      const { tracks, unmatched } = await matchAll(data.tracks, onProgress, known);
+      return { name: data.name, tracks, unmatched, link: 'spotify' };
     }
     case 'youtube': {
       const { name, tracks } = await youtubePlaylist(playlistIdFromUrl(s)!, (n) => onProgress(n, 0));
       if (!tracks.length) throw new Error('La lista de YouTube está vacía o sus vídeos no se pueden reproducir fuera de YouTube.');
-      return { name, tracks, unmatched: 0 };
+      return { name, tracks: tracks.map((t) => ({ ...t, src: trackKey(t) })), unmatched: 0, link: 'youtube' };
     }
     case 'deezer': {
       const [, kind, id] = /deezer\.com\/(?:\w+\/)?(playlist|album)\/(\d+)/.exec(s)!;
       if (kind === 'album') {
         const al = await catalog.album(+id);
-        return { name: al.title, tracks: (al.tracks?.data ?? []).map((t) => fromDz(t, al)), unmatched: 0 };
+        return { name: al.title, tracks: (al.tracks?.data ?? []).map((t) => fromDz(t, al)).map((t) => ({ ...t, src: trackKey(t) })), unmatched: 0, link: 'deezer' };
       }
       const pl = await catalog.playlist(+id);
-      return { name: pl.title, tracks: (pl.tracks?.data ?? []).map((t) => fromDz(t)), unmatched: 0 };
+      return { name: pl.title, tracks: (pl.tracks?.data ?? []).map((t) => fromDz(t)).map((t) => ({ ...t, src: trackKey(t) })), unmatched: 0, link: 'deezer' };
     }
     case 'text': {
       const items = parseText(s);

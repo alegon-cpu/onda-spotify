@@ -32,3 +32,13 @@ export interface OndaDesktop {
   setActivity(a: { playing: boolean; title: string; artist: string; album?: string; cover?: string; positionMs: number; durationMs: number; url?: string } | null): void;
 }
 export const desktop: OndaDesktop | undefined = (window as unknown as { ondaDesktop?: OndaDesktop }).ondaDesktop;
+
+/** Versión de la app descargada (de su user agent), p. ej. "1.8.0"; '' en el navegador. */
+export const appVersion = /OndaApp\/([\d.]+)/.exec(ua)?.[1] ?? '';
+/** ¿La app descargada es esta versión o más nueva? (lo que la web necesita de la parte nativa) */
+export function appAtLeast(v: string) {
+  const a = appVersion.split('.').map(Number);
+  const b = v.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  return !!appVersion;
+}

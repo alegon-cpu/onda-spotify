@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.8.0",
+    "notes": [
+      "Listas enlazadas: importa una lista de Spotify, Deezer o YouTube y se mantiene al día sola",
+      "Lo que quitas de una lista enlazada no vuelve, y lo que añades tú se queda",
+      "Volumen en la pantalla Reproduciendo, hasta 200 % en las apps de PC y Android",
+      "Gráfica de sonido más grande y con más vida",
+      "Arregladas canciones que sonaban con otra distinta",
+      "Gasta mucho menos: la app dibuja hasta 6 veces menos mientras suena"
+    ]
+  },
+  {
     "version": "1.7.0",
     "notes": [
       "Controla desde el móvil lo que suena en el PC (y al revés) con tu cuenta",

@@ -16,6 +16,22 @@ export interface Track {
   bpm?: number;
   /** cuándo se metió en la lista o en favoritos (ms) */
   addedAt?: number;
+  /** en listas enlazadas: qué canción de la lista original es (para no volver a buscarla) */
+  src?: string;
+}
+
+export type LinkSource = 'spotify' | 'deezer' | 'youtube';
+
+/** Lista enlazada: se mantiene al día con una lista de otra app. */
+export interface PlaylistLink {
+  url: string;
+  source: LinkSource;
+  /** última vez que se comprobó la original (ms) */
+  syncedAt: number;
+  /** canciones de la original que quitaste aquí (no vuelven al actualizar) */
+  hidden?: string[];
+  /** qué cambió la última vez */
+  last?: { added: number; removed: number; at: number };
 }
 
 export interface Playlist {
@@ -23,6 +39,7 @@ export interface Playlist {
   name: string;
   tracks: Track[];
   createdAt: number;
+  link?: PlaylistLink;
 }
 
 /** Una escucha (cuenta a partir de 30 s). */

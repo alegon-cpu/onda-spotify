@@ -54,6 +54,14 @@ function hueOf(color: string, fallback: number) {
  * navegador no deja leer las frecuencias reales: el movimiento se sincroniza con el tempo (BPM)
  * de la canción y con su posición, imitando un analizador de espectro.
  */
+/** Gráficas grandes abiertas: mientras hay una, las pequeñas (tapadas por ella) no se dibujan. */
+let heroes = 0;
+const heroListeners = new Set<() => void>();
+const setHeroes = (d: number) => {
+  heroes += d;
+  heroListeners.forEach((l) => l());
+};
+
 export function Visualizer({ bars = 48, height = 64, className = '', hero }: { bars?: number; height?: number; className?: string; hero?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { state } = usePlayerCtx();
@@ -85,13 +93,25 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
     const resize = () => {
       c.width = c.clientWidth * dpr;
       c.height = c.clientHeight * dpr;
+      queueMicrotask(() => wake.current()); // vuelve a dibujar si estaba parada por no verse
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(c);
     const accent = getComputedStyle(document.documentElement);
-    // Ahorro: en móvil se dibuja a 30 fps; si no suena nada o la app no se ve, se para del todo.
-    const frameMs = isMobile ? 33 : 0;
+    // Ahorro: la gráfica grande va a 60 fps en el PC y a 30 en el móvil; las pequeñas, a 30 y a 20.
+    // Si no suena nada, la app no se ve o la gráfica está oculta, se para del todo.
+    const frameMs = hero ? (isMobile ? 33 : 16) : isMobile ? 50 : 33;
+    let onScreen = true;
+    const io = new IntersectionObserver((e) => {
+      onScreen = e[e.length - 1].isIntersecting;
+      if (onScreen) start();
+    });
+    io.observe(c);
+    if (hero) setHeroes(1);
+    const onHeroes = () => start();
+    if (!hero) heroListeners.add(onHeroes);
+    const covered = () => !hero && heroes > 0;
     let lastFrame = 0;
     let running = false;
     const syncPos = () => {
@@ -104,7 +124,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
     const unsubPos = position.subscribe(syncPos);
     syncPos();
     const start = () => {
-      if (running || appHidden()) return;
+      if (running || appHidden() || !onScreen || !c.clientWidth || covered()) return;
       running = true;
       raf = requestAnimationFrame(draw);
     };
@@ -120,8 +140,8 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
       const L = live.current;
       const W = c.width;
       const H = c.height;
-      if (!W || !H) {
-        raf = requestAnimationFrame(draw);
+      if (!W || !H || !onScreen || covered()) {
+        running = false; // oculta: se para hasta que vuelva a verse
         return;
       }
       g.clearRect(0, 0, W, H);
@@ -144,7 +164,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
         let target = real
           ? 0.02 + realLevel(i, bars)
           : L.playing
-          ? body * (0.35 * n1 + 0.25 * n2) + kick * (1 - f) * 0.55 + half * f * 0.6 + 0.04
+          ? body * (0.45 * n1 * n1 + 0.3 * n2) + kick * (1 - f) * 0.6 + half * f * 0.55 + 0.03
           : 0.03;
         target = Math.min(1, target);
         // subida rápida, caída suave (como un analizador real)
@@ -162,7 +182,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
         low /= nLow;
         bass += (low - bass) * (1 - Math.pow(low > bass ? 0.4 : 0.88, dtN));
         drift = (drift + dtN * (0.25 + bass * 2.4)) % 360;
-        if (host && now - varsAt > 33) {
+        if (host && now - varsAt > 50) {
           varsAt = now;
           host.style.setProperty('--beat', bass.toFixed(3));
           host.style.setProperty('--hue', drift.toFixed(1));
@@ -210,14 +230,18 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
       next();
 
       function drawHero() {
-        // Barras grandes con reflejo: cada una con su color, que va recorriendo la gráfica
-        const base = H * 0.72;
-        const gap = Math.max(1.5 * dpr, (W / bars) * 0.3);
+        // Barras grandes en espejo desde el centro (hacia arriba y hacia abajo), cada una con su color,
+        // que va recorriendo la gráfica; con los graves todo brilla y crece un poco más.
+        const mid = H * 0.5;
+        const reach = H * 0.49;
+        const gap = Math.max(1.5 * dpr, (W / bars) * 0.26);
         const bw = Math.max(1, W / bars - gap);
         const r = Math.min(bw / 2, 6 * dpr);
         for (let i = 0; i < bars; i++) {
-          const v = smooth[i];
-          const h = Math.max(3 * dpr, v * base * 0.98);
+          // más vivo: las barras suben antes y llegan más lejos
+          const v = Math.min(1, Math.pow(smooth[i], 0.9) * (1.05 + bass * 0.3));
+          const up = Math.max(2 * dpr, v * reach);
+          const down = up * 0.82;
           const x = i * (bw + gap) + gap / 2;
           const f = i / (bars - 1);
           // mezcla de los tres tonos a lo largo de la gráfica, desplazada por la música
@@ -228,23 +252,27 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
           if (d > 180) d -= 360;
           if (d < -180) d += 360;
           const hue = (a + d * (pos % 1) + 360) % 360;
-          const light = 58 + v * 18;
-          const col = `hsl(${hue.toFixed(0)} 90% ${light.toFixed(0)}%)`;
+          const light = 56 + v * 22;
+          const col = `hsl(${hue.toFixed(0)} 95% ${light.toFixed(0)}%)`;
           g.fillStyle = col;
           g.beginPath();
-          g.roundRect(x, base - h, bw, h, [r, r, 0, 0]);
+          g.roundRect(x, mid - up, bw, up, [r, r, 0, 0]);
           g.fill();
-          // reflejo
-          g.globalAlpha = 0.22;
+          // mitad de abajo, algo más suave
+          g.globalAlpha = 0.5;
           g.beginPath();
-          g.roundRect(x, base + 2 * dpr, bw, h * 0.32, [0, 0, r, r]);
+          g.roundRect(x, mid + 1.5 * dpr, bw, down, [0, 0, r, r]);
           g.fill();
           g.globalAlpha = 1;
-          // marca de pico que cae despacio
-          peaks[i] = Math.max(v, peaks[i] - 0.006 * dtN);
+          // marcas de pico que caen despacio, arriba y abajo
+          peaks[i] = Math.max(v, peaks[i] - 0.007 * dtN);
           if (peaks[i] > 0.06) {
-            g.fillStyle = `hsl(${hue.toFixed(0)} 100% 88%)`;
-            g.fillRect(x, base - peaks[i] * base * 0.98 - 5 * dpr, bw, 2.5 * dpr);
+            const py = peaks[i] * reach;
+            g.fillStyle = `hsl(${hue.toFixed(0)} 100% 90%)`;
+            g.fillRect(x, mid - py - 5 * dpr, bw, 2.5 * dpr);
+            g.globalAlpha = 0.45;
+            g.fillRect(x, mid + py * 0.82 + 3 * dpr, bw, 2 * dpr);
+            g.globalAlpha = 1;
           }
         }
       }
@@ -269,6 +297,9 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
       unsubPos();
       offVis();
       ro.disconnect();
+      io.disconnect();
+      heroListeners.delete(onHeroes);
+      if (hero) setHeroes(-1);
     };
   }, [bars, settings.visualizer, hero]);
 

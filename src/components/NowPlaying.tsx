@@ -11,7 +11,7 @@ import { isMobile } from '../lib/device';
 import { art, trackKey, type Track } from '../lib/types';
 import { fmtNum } from '../lib/format';
 import { ChevronDownIcon, HeartIcon, HeartOutlineIcon, MoreIcon, RadioIcon } from './Icons';
-import { Seek, Transport } from './PlayerBar';
+import { Seek, Transport, Volume } from './PlayerBar';
 import { VideoSlot } from './VideoDock';
 import { Visualizer, Eq } from './Visualizer';
 import { TrackMenu } from './TrackRow';
@@ -227,7 +227,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
 
         {tab === 'np' && (
           <>
-            <Visualizer bars={isMobile ? 40 : 64} height={isMobile ? 120 : 170} hero className="np-viz" />
+            <Visualizer bars={isMobile ? 48 : 96} height={isMobile ? 150 : 280} hero className="np-viz" />
             <div className="np-meta">
               <div className="np-titles">
                 <h2>{t.title}</h2>
@@ -248,6 +248,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
             </div>
             <Seek />
             <Transport big />
+            <Volume big />
             <div className="np-extra">
               <button className="chip" onClick={() => void controls.startRadio(t)}>
                 <RadioIcon size={16} /> Radio de la canción

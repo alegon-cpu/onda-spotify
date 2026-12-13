@@ -61,9 +61,10 @@ export function VideoDock({ active, hostId }: { active: boolean; hostId: string 
       cancelAnimationFrame(raf.current);
       raf.current = requestAnimationFrame(() => {
         const el = [...slots].reverse().find((s) => s.offsetParent !== null && s.clientHeight > 0);
-        if (!el) return setRect(null);
+        if (!el) return setRect((o) => (o ? null : o));
         const r = el.getBoundingClientRect();
-        setRect({ top: r.top, left: r.left, width: r.width, height: r.height });
+        // solo si se ha movido: si no, nada que volver a dibujar
+        setRect((o) => (o && o.top === r.top && o.left === r.left && o.width === r.width && o.height === r.height ? o : { top: r.top, left: r.left, width: r.width, height: r.height }));
       });
     };
     listeners.add(update);

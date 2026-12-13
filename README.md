@@ -33,6 +33,10 @@ Funciones:
 > Desde el móvil puedes controlar lo que suena en el ordenador (y al revés) o traerte la música con «Escuchar aquí»
 > (`src/lib/remote.ts`, `src/hooks/useConnected.ts`). Las listas y favoritos se pueden ordenar por fecha en que se
 > añadieron, título, artista, álbum o duración.
+>
+> **Listas enlazadas** (1.8.0): al importar una lista de Spotify, Deezer o YouTube con «Mantenerla al día», Onda
+> mira la original cada 30 min (YouTube, cada 6 h) y al abrirla, y añade o quita las mismas canciones (`src/lib/linked.ts`).
+> Lo que quitas aquí no vuelve; lo que añades tú se queda al final.
 
 ## Limitaciones (de YouTube, no de la app)
 

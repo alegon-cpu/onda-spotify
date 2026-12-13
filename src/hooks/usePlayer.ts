@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { library, settingsStore } from '../lib/store';
-import { nextCandidate, resolveTrack } from '../lib/youtube';
+import { knownVideo, nextCandidate, resolveTrack } from '../lib/youtube';
 import { radioFor } from '../lib/recs';
 import { catalog } from '../lib/deezer';
 import { trackKey, type Track } from '../lib/types';
-import { isDesktopApp } from '../lib/device';
+import { appAtLeast, isAndroid, isDesktopApp, isNativeApp } from '../lib/device';
 import { appHidden } from '../lib/visibility';
 import { loadYouTubeApi, YT_STATE, type YTPlayer } from '../lib/ytPlayer';
 
+/**
+ * ¿Hay que buscarle (o volver a buscarle) el vídeo? Las canciones del catálogo guardadas en listas,
+ * favoritos o la cola pueden llevar un vídeo de una búsqueda antigua (a veces equivocado): vale
+ * el de la búsqueda actual, que si ya está hecha sale al momento y sin gastar nada.
+ */
+const needsVideo = (t: Track) => !t.id || (!!t.dz && knownVideo(t) !== t.id);
+
 const COUNT_AFTER_MS = 30_000; // una escucha cuenta a partir de 30 s
-/** En la app de PC el volumen puede pasar del 100 % (se amplifica dentro del reproductor). */
-export const MAX_VOLUME = isDesktopApp ? 150 : 100;
+/**
+ * En las apps de PC y Android el volumen llega al 200 % (se amplifica dentro del reproductor).
+ * En el navegador no se puede: YouTube no deja tocar su sonido desde fuera.
+ */
+const canBoost = isDesktopApp || (isNativeApp && isAndroid && appAtLeast('1.8.0'));
+export const MAX_VOLUME = canBoost ? 200 : 100;
 
 /**
  * Posición de la canción. Va aparte del resto del estado para que, mientras suena, solo se
@@ -109,7 +120,7 @@ export function usePlayer(hostId: string) {
   /** App de PC: le dice al reproductor cuánto amplificar por encima del 100 %. */
   const sendBoost = useCallback(
     (v: number) => {
-      if (!isDesktopApp) return;
+      if (!canBoost) return;
       const f = document.getElementById(hostId) as HTMLIFrameElement | null;
       f?.contentWindow?.postMessage({ onda: 'boost', value: Math.max(1, v / 100) }, '*');
     },
@@ -122,11 +133,11 @@ export function usePlayer(hostId: string) {
   const prefetch = useCallback((q: Track[], i: number) => {
     for (const k of [i + 1, i + 2]) {
       const t = q[k];
-      if (!t || t.id) continue;
+      if (!t || !needsVideo(t)) continue;
       const key = trackKey(t);
       resolveTrack(t)
         .then((r) => {
-          const fix = (list: Track[]) => list.map((x) => (!x.id && trackKey(x) === key ? r : x));
+          const fix = (list: Track[]) => list.map((x) => (needsVideo(x) && trackKey(x) === key ? r : x));
           s.current.queue = fix(s.current.queue);
           setQueue(fix);
         })
@@ -236,7 +247,7 @@ export function usePlayer(hostId: string) {
       setDur(t.durationMs);
       setError(null);
       let ready = t;
-      if (!t.id) {
+      if (needsVideo(t)) {
         setLoading(true);
         playerRef.current?.pauseVideo();
         try {
@@ -376,7 +387,7 @@ export function usePlayer(hostId: string) {
       if (!l.logged && l.ms >= COUNT_AFTER_MS) {
         l.logged = true;
         library.addPlay({ id: cur.id, title: cur.title, artist: cur.artist, thumb: cur.thumb, cover: cur.cover, artistId: cur.artistId, ts: l.ts, ms: Math.round(l.ms) });
-      } else if (l.logged && Math.round(l.ms / 1000) % 15 === 0) {
+      } else if (l.logged && Math.round(l.ms / 1000) % 60 === 0) {
         flushListen();
       }
     }, 500);
@@ -444,7 +455,8 @@ export function usePlayer(hostId: string) {
       if (resumeAt.current != null) return void (resumeAt.current = ms);
       playerRef.current?.seekTo(ms / 1000, true);
     },
-    setVolume: (v: number) => {
+    setVolume: (raw: number) => {
+      const v = Math.round(Math.max(0, Math.min(MAX_VOLUME, raw)));
       setVol(v);
       localStorage.setItem('onda.volume', String(v));
       playerRef.current?.setVolume(Math.min(100, v));

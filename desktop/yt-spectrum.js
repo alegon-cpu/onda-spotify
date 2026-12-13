@@ -12,13 +12,13 @@
   var data = null;
   var hooked = typeof WeakSet === 'function' ? new WeakSet() : null;
   var timer = 0;
-  // Volumen por encima del 100 % (Onda lo manda con postMessage): 1 = normal, 1.5 = 150 %.
+  // Volumen por encima del 100 % (Onda lo manda con postMessage): 1 = normal, 2 = 200 %.
   var boost = 1;
   var syncs = [];
   window.addEventListener('message', function (e) {
     if (e.source !== window.parent || !e.data || e.data.onda !== 'boost') return;
     var v = Number(e.data.value);
-    boost = isFinite(v) ? Math.min(1.5, Math.max(1, v)) : 1;
+    boost = isFinite(v) ? Math.min(2, Math.max(1, v)) : 1;
     for (var i = 0; i < syncs.length; i++) syncs[i]();
   });
 
