@@ -1,6 +1,8 @@
 package app.onda.mobile;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -29,18 +31,65 @@ public class MainActivity extends BridgeActivity {
     // Rutas de anuncios dentro de youtube.com / youtube-nocookie.com.
     private static final String[] AD_PATHS = { "/pagead/", "/api/stats/ads", "/ptracking", "/get_midroll_info", "/youtubei/v1/log_event" };
 
+    /**
+     * Página que sigue sonando sin ventana después de quitar Onda de recientes (o salir con atrás).
+     * Al volver a abrir Onda le pasa la canción a la nueva y se cierra.
+     */
+    private static Bridge orphan;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Música en segundo plano, notificación y pantalla de bloqueo
         registerPlugin(OndaMediaPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
-        enableAdblock();
         // Android 13+: permiso para enseñar la canción en la barra de notificaciones
         if (android.os.Build.VERSION.SDK_INT >= 33
             && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 7);
         }
+    }
+
+    @Override
+    protected void load() {
+        final Bridge old = orphan;
+        if (old == null) {
+            super.load();
+            enableAdblock();
+            return;
+        }
+        orphan = null;
+        final boolean[] done = { false };
+        Runnable start = () -> {
+            if (done[0]) return;
+            done[0] = true;
+            old.onDestroy(); // la página vieja ya guardó dónde iba y se ha parado
+            super.load();
+            enableAdblock();
+        };
+        old.getWebView().evaluateJavascript("window.__ondaHandoff ? window.__ondaHandoff() : 0", (v) -> start.run());
+        new Handler(Looper.getMainLooper()).postDelayed(start, 1500);
+    }
+
+    @Override
+    public void onDestroy() {
+        // Se cierra la ventana pero está sonando: la página se queda viva y la música sigue
+        if (isFinishing() && bridge != null && MediaService.isPlaying()) {
+            orphan = bridge;
+            bridge = null;
+        } else if (isFinishing()) {
+            // En pausa: sin página no hay quien obedezca a la notificación, así que se quita
+            MediaService.stop();
+        }
+        super.onDestroy();
+    }
+
+    /** La música se ha parado del todo: se cierra también la página que seguía sonando. */
+    static void dropOrphan() {
+        if (orphan == null) return;
+        Bridge b = orphan;
+        orphan = null;
+        b.onDestroy();
     }
 
     private void enableAdblock() {

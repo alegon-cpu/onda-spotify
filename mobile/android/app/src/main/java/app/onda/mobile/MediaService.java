@@ -64,6 +64,10 @@ public class MediaService extends Service {
         return instance != null;
     }
 
+    static boolean isPlaying() {
+        return instance != null && instance.cur.playing;
+    }
+
     /** Llamado por el plugin con cada cambio. Arranca el servicio si hace falta. */
     static void update(Context ctx, Info info) {
         synchronized (pending) {
@@ -311,12 +315,13 @@ public class MediaService extends Service {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
         foreground = false;
         stopSelf();
+        MainActivity.dropOrphan();
     }
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Al quitar Onda de recientes, la música se para del todo.
-        shutdown();
+        // Al quitar Onda de recientes: si suena, sigue sonando (como Spotify); si estaba en pausa, se cierra.
+        if (!cur.playing) shutdown();
         super.onTaskRemoved(rootIntent);
     }
 

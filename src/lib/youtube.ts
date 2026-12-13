@@ -129,7 +129,8 @@ export async function searchTracks(q: string): Promise<Track[]> {
 
 // ---------------- Canciones del catálogo → vídeo de YouTube ----------------
 
-const RESOLVED_KEY = 'onda.resolved';
+// v2: se vuelven a buscar todas para quedarse con el audio de la canción y no con el videoclip
+const RESOLVED_KEY = 'onda.resolved2';
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -151,7 +152,10 @@ const asList = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ?
 
 /** Devuelve el id de vídeo ya conocido (sin gastar cupo) o '' */
 export function knownVideo(t: Track) {
-  return t.id || asList(resolvedMap()[trackKeyFor(t)])[0] || '';
+  const found = asList(resolvedMap()[trackKeyFor(t)])[0];
+  // Canción del catálogo: vale lo que se buscó (el audio), no un vídeo guardado antes
+  if (t.dz) return found || '';
+  return t.id || found || '';
 }
 const trackKeyFor = (t: Track) => (t.dz ? `dz:${t.dz}` : `q:${norm(t.artist)}|${norm(t.title)}`);
 
@@ -186,19 +190,24 @@ function rank(t: Track, items: Candidate[]) {
       const title = norm(decode(it.title));
       const ch = norm(decode(it.channel));
       let score = 10 - i; // el orden de YouTube cuenta
-      if (/ topic$/.test(ch)) score += 5;
+      // Canal "Artista - Topic": la canción tal cual, sin intros ni escenas del videoclip
+      if (/ topic$/.test(ch)) score += 12;
       if (ch && (ch.includes(wantA) || wantA.includes(ch.replace(/ ?vevo$/, '')))) score += 4;
       if (title.includes(wantT)) score += 5;
       if (title.includes(wantA)) score += 2;
-      if (/official|oficial|audio|lyric|letra/.test(title)) score += 1;
+      if (/\baudio\b/.test(title)) score += 6;
+      else if (/lyric|letra/.test(title)) score += 3;
+      // Videoclips: suelen llevar intros, escenas o finales distintos
+      if (/official (music )?video|music video|video ?clip|video oficial|videoclip oficial|\bmv\b|\bm\/v\b|official visualizer|short film|cortometraje/.test(title)) score -= 7;
       for (const b of BAD) if (title.includes(b) && !origHasBad.includes(b)) score -= 6;
       const d = it.durationMs;
       if (d === -1) score -= 20;
       else if (d != null && d > 0) {
         if (t.durationMs) {
           const diff = Math.abs(d - t.durationMs);
-          if (diff < 4000) score += 6;
-          else if (diff < 15000) score += 3;
+          if (diff < 2500) score += 8;
+          else if (diff < 6000) score += 4;
+          else if (diff < 15000) score -= 2; // seguramente con intro o final de vídeo
           else if (diff > 45000) score -= 12;
         } else if (d > 15 * 60 * 1000) score -= 8; // recopilatorios de una hora
       }
@@ -252,7 +261,10 @@ export async function resolveTrack(t: Track): Promise<Track> {
   const known = knownVideo(t);
   if (known) return { ...t, id: known, thumb: t.thumb || `https://i.ytimg.com/vi/${known}/mqdefault.jpg` };
 
-  let ids = rank(t, await quickSearch(`${t.artist} ${t.title}`));
+  // "audio" hace que YouTube saque primero la canción (Topic / audio oficial) que el videoclip
+  const [a, b] = await Promise.all([quickSearch(`${t.artist} ${t.title} audio`), quickSearch(`${t.artist} ${t.title}`)]);
+  const seen = new Set<string>();
+  let ids = rank(t, [...a, ...b].filter((x) => !seen.has(x.id) && seen.add(x.id)));
   if (!ids.length) ids = rank(t, await officialSearch(t));
   if (!ids.length) throw new YtError(`No encuentro "${t.title}" en YouTube.`);
   const map = resolvedMap();

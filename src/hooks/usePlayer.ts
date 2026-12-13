@@ -158,6 +158,27 @@ export function usePlayer(hostId: string) {
     return () => window.removeEventListener('onda:prefs-remote', onRemote);
   }, []);
 
+  // App de Android: al volver a abrir Onda después de quitarla de recientes, la página vieja (que
+  // seguía sonando) pasa aquí la canción y el segundo exactos, se para, y la nueva sigue sonando.
+  const playingNow = useRef(false);
+  playingNow.current = isPlaying;
+  useEffect(() => {
+    (window as unknown as { __ondaHandoff?: () => number }).__ondaHandoff = () => {
+      const p = playerRef.current;
+      if (p && s.current.current) {
+        try {
+          position.set(p.getCurrentTime() * 1000);
+        } catch {
+          /* reproductor sin cargar */
+        }
+      }
+      window.dispatchEvent(new Event('pagehide')); // guarda cola, canción y segundo
+      localStorage.setItem('onda.resumeAfterUpdate', playingNow.current ? '1' : '0');
+      p?.pauseVideo();
+      return 1;
+    };
+  }, []);
+
   // Guardar lo que suena (cola, canción y segundo) para la próxima vez
   useEffect(() => {
     const save = () => {
