@@ -7,6 +7,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.Bridge;
@@ -43,6 +44,22 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OndaMediaPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        // Atrás: cierra lo abierto o vuelve a la pantalla anterior; en Inicio, Onda pasa a segundo plano
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (bridge == null) {
+                    moveTaskToBack(true);
+                    return;
+                }
+                final WebView wv = bridge.getWebView();
+                wv.evaluateJavascript("window.__ondaBack ? window.__ondaBack() : 0", (v) -> {
+                    if ("1".equals(v)) return;
+                    if (wv.canGoBack()) wv.goBack();
+                    else moveTaskToBack(true);
+                });
+            }
+        });
         // Android 13+: permiso para enseñar la canción en la barra de notificaciones
         if (android.os.Build.VERSION.SDK_INT >= 33
             && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
