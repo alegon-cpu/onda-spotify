@@ -130,7 +130,7 @@ export async function searchTracks(q: string): Promise<Track[]> {
 // ---------------- Canciones del catálogo → vídeo de YouTube ----------------
 
 // v2: se vuelven a buscar todas para quedarse con el audio de la canción y no con el videoclip
-const RESOLVED_KEY = 'onda.resolved2';
+const RESOLVED_KEY = 'onda.resolved3';
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -208,11 +208,13 @@ function rank(t: Track, items: Candidate[]) {
           if (diff < 2500) score += 8;
           else if (diff < 6000) score += 4;
           else if (diff < 15000) score -= 2; // seguramente con intro o final de vídeo
+          else if (diff > 60000) return null; // recopilatorios, bucles de 1 hora, versiones extendidas: nunca
           else if (diff > 45000) score -= 12;
-        } else if (d > 15 * 60 * 1000) score -= 8; // recopilatorios de una hora
+        } else if (d > 15 * 60 * 1000) return null; // recopilatorios de una hora
       }
       return { id: it.id, score };
     })
+    .filter((x): x is { id: string; score: number } => x != null)
     .sort((a, b) => b.score - a.score)
     .filter((x) => x.score > -2)
     .map((x) => x.id);

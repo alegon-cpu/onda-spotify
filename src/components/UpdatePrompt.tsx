@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
+import { isAndroid, isNativeApp } from '../lib/device';
 
 const RESUME_KEY = 'onda.resumeAfterUpdate';
 const WAIT_S = 3;
@@ -10,8 +11,7 @@ const WAIT_S = 3;
  * todo y, a los pocos segundos, la app se reinicia sola. Si sonaba música, al volver sigue la
  * misma canción desde el mismo segundo (usePlayer guarda la cola y la posición).
  */
-export function UpdatePrompt() {
-  const { state, controls } = usePlayerCtx();
+function SwUpdatePrompt() {
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
@@ -25,6 +25,46 @@ export function UpdatePrompt() {
       });
     },
   });
+
+  return <UpdateOverlay needRefresh={needRefresh} apply={() => void updateServiceWorker(true)} />;
+}
+
+/** Ruta del archivo principal de la versión que se está usando. */
+const currentBundle = () => document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')?.getAttribute('src') ?? '';
+
+/**
+ * App de Android: sin caché sin conexión (siempre carga lo último). Mira cada 5 min y al volver a
+ * la app si se ha publicado una versión nueva y, si la hay, se reinicia como en la web.
+ */
+function NativeUpdatePrompt() {
+  const [needRefresh, setNeed] = useState(false);
+  useEffect(() => {
+    const mine = currentBundle();
+    if (!mine) return;
+    const check = async () => {
+      try {
+        const html = await fetch('/', { cache: 'no-store' }).then((r) => r.text());
+        const live = html.match(/\/assets\/index-[^"']+\.js/)?.[0];
+        if (live && !mine.endsWith(live)) setNeed(true);
+      } catch {
+        /* sin conexión */
+      }
+    };
+    const iv = window.setInterval(check, 5 * 60 * 1000);
+    const onVis = () => !document.hidden && void check();
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(iv);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, []);
+  return <UpdateOverlay needRefresh={needRefresh} apply={() => location.reload()} />;
+}
+
+export const UpdatePrompt = isNativeApp && isAndroid ? NativeUpdatePrompt : SwUpdatePrompt;
+
+function UpdateOverlay({ needRefresh, apply }: { needRefresh: boolean; apply: () => void }) {
+  const { state, controls } = usePlayerCtx();
 
   // Después de actualizar: seguir con la música si sonaba
   const resumed = useRef(false);
@@ -45,7 +85,7 @@ export function UpdatePrompt() {
     localStorage.setItem(RESUME_KEY, playingRef.current ? '1' : '0');
     // guarda la canción y el segundo exactos antes de reiniciar
     window.dispatchEvent(new Event('pagehide'));
-    void updateServiceWorker(true);
+    apply();
   };
   const restartRef = useRef(restart);
   restartRef.current = restart;

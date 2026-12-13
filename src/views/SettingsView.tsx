@@ -2,7 +2,8 @@ import { useRef, useState, type ReactNode } from 'react';
 import { InstallButton } from '../components/InstallSection';
 import { clearCaches, clearHistory, exportData, favoritesStore, importData, playlistsStore, playsStore, settingsStore, updateSettings, useStore } from '../lib/store';
 import { apiKeyFromEnv } from '../lib/youtube';
-import { desktop, isDesktopApp, isIOS, isMobile, isStandalone } from '../lib/device';
+import { desktop, isDesktopApp, isIOS, isMobile, isStandalone, isNativeApp, isAndroid } from '../lib/device';
+import { nativeMedia } from '../lib/nativeMedia';
 import { buildHome } from '../lib/recs';
 import type { Accent, Visualizer as VisualizerKind } from '../lib/types';
 import { Visualizer } from '../components/Visualizer';
@@ -281,6 +282,11 @@ export function SettingsView() {
         <Row title="Versión">
           <span className="pill">{__APP_VERSION__}</span>
         </Row>
+        {isNativeApp && isAndroid && (
+          <Row title="App de Android" desc={nativeMedia ? 'Música en segundo plano y controles en notificaciones: activos' : 'Sin controles nativos: instala el último .apk'}>
+            <span className="pill">{navigator.userAgent.match(/OndaApp\/([\d.]+)/)?.[1] ?? '?'}</span>
+          </Row>
+        )}
         <p className="muted small note">
           Catálogo e imágenes: Deezer. Reproducción: YouTube. Dispositivo: {isMobile ? (isIOS ? 'iPhone/iPad' : 'móvil') : 'ordenador'}.
         </p>

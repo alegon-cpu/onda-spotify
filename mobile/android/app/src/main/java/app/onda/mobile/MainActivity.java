@@ -73,6 +73,7 @@ public class MainActivity extends BridgeActivity {
         if (old == null) {
             super.load();
             enableAdblock();
+            alwaysFresh();
             return;
         }
         orphan = null;
@@ -83,6 +84,7 @@ public class MainActivity extends BridgeActivity {
             old.onDestroy(); // la página vieja ya guardó dónde iba y se ha parado
             super.load();
             enableAdblock();
+            alwaysFresh();
         };
         old.getWebView().evaluateJavascript("window.__ondaHandoff ? window.__ondaHandoff() : 0", (v) -> start.run());
         new Handler(Looper.getMainLooper()).postDelayed(start, 1500);
@@ -107,6 +109,36 @@ public class MainActivity extends BridgeActivity {
         Bridge b = orphan;
         orphan = null;
         b.onDestroy();
+    }
+
+    /**
+     * La app carga siempre la última versión publicada de Onda: quita la caché sin conexión de la web
+     * (que podía dejar abierta una versión vieja) y, al instalar una versión nueva del .apk, la caché.
+     */
+    private void alwaysFresh() {
+        WebView webView = getBridge().getWebView();
+        android.content.SharedPreferences prefs = getSharedPreferences("onda", MODE_PRIVATE);
+        int code = 0;
+        try {
+            code = (int) androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(getPackageManager().getPackageInfo(getPackageName(), 0));
+        } catch (Exception ignored) {}
+        boolean fresh = prefs.getInt("version", -1) != code;
+        if (fresh) {
+            webView.clearCache(true);
+            prefs.edit().putInt("version", code).apply();
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            String js =
+                "(function(){if(!navigator.serviceWorker)return;" +
+                "navigator.serviceWorker.getRegistrations().then(function(rs){if(!rs.length)return;" +
+                "Promise.all(rs.map(function(r){return r.unregister();}))" +
+                ".then(function(){return self.caches?caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}):0;})" +
+                ".then(function(){location.reload();});});})();";
+            Set<String> origins = new HashSet<>();
+            origins.add("https://onda-spotify.vercel.app");
+            WebViewCompat.addDocumentStartJavaScript(webView, js, origins);
+        }
+        if (fresh) webView.reload(); // la primera carga pudo salir de la caché vieja
     }
 
     private void enableAdblock() {

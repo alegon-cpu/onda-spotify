@@ -83,6 +83,8 @@ export function usePlayer(hostId: string) {
   const [index, setIndex] = useState(() => saved?.index ?? -1);
   /** canción recuperada que aún no se ha cargado en el reproductor: empieza en este segundo */
   const resumeAt = useRef<number | null>(saved ? saved.pos : null);
+  /** vídeo que ya se reintentó tras un fallo puntual (error 5) */
+  const retried = useRef("");
   const [isPlaying, setPlaying] = useState(false);
   const [durationMs, setDur] = useState(() => (saved ? saved.queue[saved.index].durationMs : 0));
   const [volume, setVol] = useState(() => Math.min(MAX_VOLUME, Number(localStorage.getItem('onda.volume') ?? 80)));
@@ -315,6 +317,12 @@ export function usePlayer(hostId: string) {
             onError: (e) => {
               // Si el vídeo no se deja reproducir, probamos con otro de la misma búsqueda (sin gastar cupo)
               const cur = s.current.current;
+              // Error 5 (fallo puntual del reproductor): se reintenta el mismo vídeo una vez antes de descartarlo
+              if (cur && e.data === 5 && retried.current !== cur.id) {
+                retried.current = cur.id;
+                window.setTimeout(() => playerRef.current?.loadVideoById(cur.id), 800);
+                return;
+              }
               if (cur && (e.data === 101 || e.data === 150 || e.data === 100 || e.data === 5)) {
                 const alt = nextCandidate(cur, cur.id);
                 if (alt) {

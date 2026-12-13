@@ -28,6 +28,47 @@ function Actions({ tracks, source, children }: { tracks: Track[]; source: string
   );
 }
 
+const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Canciones de una lista con buscador: filtra por título, artista o álbum. */
+function FilteredRows({ tracks, source, onRemove, removeLabel }: { tracks: Track[]; source: string; onRemove: (t: Track) => void; removeLabel?: string }) {
+  const { controls } = usePlayerCtx();
+  const [q, setQ] = useState('');
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  const idx = tracks.map((_, i) => i).filter((i) => {
+    if (!words.length) return true;
+    const t = tracks[i];
+    const hay = fold(`${t.title} ${t.artist} ${t.album ?? ''}`);
+    return words.every((w) => hay.includes(w));
+  });
+  const shown = idx.map((i) => tracks[i]);
+  return (
+    <>
+      {tracks.length > 5 && (
+        <div className="list-search">
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={`Buscar en ${tracks.length} canciones`}
+            aria-label="Buscar en la lista"
+          />
+          {q && <span className="muted small">{idx.length ? `${idx.length} de ${tracks.length}` : 'Ninguna coincide'}</span>}
+        </div>
+      )}
+      <TrackRows
+        tracks={shown}
+        numbered
+        source={source}
+        // al tocar una canción encontrada suena la lista entera desde ella
+        onPlay={(i) => controls.playList(tracks, idx[i], source)}
+        onRemove={onRemove}
+        removeLabel={removeLabel}
+      />
+    </>
+  );
+}
+
 const duration = (ts: Track[]) => {
   const ms = ts.reduce((s, t) => s + t.durationMs, 0);
   return ms ? `, ${fmtTime(ms)}` : '';
@@ -88,7 +129,7 @@ export function LikedView() {
       </Hero>
       {!favs.length && <p className="muted block">Pulsa ♥ en cualquier canción para guardarla aquí.</p>}
       <section className="block">
-        <TrackRows tracks={favs} numbered source="Tus favoritos" onRemove={(t) => library.toggleFav(t)} removeLabel="Quitar de favoritos" />
+        <FilteredRows tracks={favs} source="Tus favoritos" onRemove={(t) => library.toggleFav(t)} removeLabel="Quitar de favoritos" />
       </section>
     </div>
   );
@@ -142,7 +183,7 @@ export function PlaylistView({ id }: { id: string }) {
       </Hero>
       {!p.tracks.length && <p className="muted block">Lista vacía. Añade canciones desde el menú ⋯ de cualquier canción.</p>}
       <section className="block">
-        <TrackRows tracks={p.tracks} numbered source={p.name} onRemove={(t) => library.removeFromPlaylist(p.id, trackKey(t))} />
+        <FilteredRows tracks={p.tracks} source={p.name} onRemove={(t) => library.removeFromPlaylist(p.id, trackKey(t))} />
       </section>
       <ListRecs p={p} />
     </div>

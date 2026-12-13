@@ -845,3 +845,8 @@ body { background: var(--bg); }
 .update-ring { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--accent-2) var(--p), rgb(255 255 255 / .1) 0); transition: background .9s linear; }
 .update-ring span { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: rgb(30 27 54); font-size: 22px; font-weight: 800; }
 :root.lite .update-overlay { backdrop-filter: none; background: rgb(8 6 20 / .9); }
+
+/* ---- Buscador dentro de una lista ---- */
+.list-search { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.list-search input { flex: 1; max-width: 420px; padding: 10px 14px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .12); background: rgb(255 255 255 / .06); color: inherit; font: inherit; }
+.list-search input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
