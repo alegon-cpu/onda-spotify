@@ -910,3 +910,10 @@ body { background: var(--bg); }
 @media (max-width: 700px) {
   .np-viz { width: calc(100% + 40px) !important; margin-left: -20px; margin-right: -20px; }
 }
+
+/* Ventana para escribir un nombre o un enlace */
+.ask-backdrop { z-index: 1100; align-items: center; }
+.ask-text { border-radius: 18px; gap: 10px; }
+.ask-text h3 { margin: 0; }
+.ask-input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgb(255 255 255 / .14); background: rgb(0 0 0 / .25); color: inherit; font: inherit; }
+.ask-input:focus { outline: 2px solid var(--accent-2); outline-offset: 1px; }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { askText } from '../components/AskText';
 import { favoritesStore, library, playlistsStore, playsStore, savedAlbumsStore, savedArtistsStore, useStore } from '../lib/store';
 import { art, type Track } from '../lib/types';
 import { useRouter, type Route } from '../hooks/useRouter';
@@ -70,11 +71,7 @@ export function LibraryView() {
         <button
           className="round-btn"
           onClick={() => {
-            const name = window.prompt('Nombre de la nueva lista', `Mi lista ${lists.length + 1}`);
-            if (name?.trim()) {
-              const p = library.createPlaylist(name.trim());
-              go({ name: 'playlist', id: p.id });
-            }
+            void askText({ title: 'Nueva lista', value: `Mi lista ${lists.length + 1}`, ok: 'Crear' }).then((name) => name && go({ name: 'playlist', id: library.createPlaylist(name).id }));
           }}
           aria-label="Crear lista"
           title="Crear lista"

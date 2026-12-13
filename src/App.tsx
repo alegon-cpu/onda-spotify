@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AskTextHost, askText } from './components/AskText';
 import { ConnectBar } from './components/Connect';
 import { position, usePlayer } from './hooks/usePlayer';
 import { useConnected } from './hooks/useConnected';
@@ -227,8 +228,7 @@ export default function App() {
                   title="Crear lista"
                   aria-label="Crear lista"
                   onClick={() => {
-                    const name = window.prompt('Nombre de la nueva lista', `Mi lista ${lists.length + 1}`);
-                    if (name?.trim()) go({ name: 'playlist', id: library.createPlaylist(name.trim()).id });
+                    void askText({ title: 'Nueva lista', value: `Mi lista ${lists.length + 1}`, ok: 'Crear' }).then((name) => name && go({ name: 'playlist', id: library.createPlaylist(name).id }));
                   }}
                 >
                   <PlusIcon size={18} />
@@ -322,6 +322,7 @@ export default function App() {
           <VideoDock active={!!current} hostId="yt-host" />
           <UpdatePrompt />
           <ImportDialog />
+          <AskTextHost />
         </div>
       </PlayerContext.Provider>
     </RouterContext.Provider>

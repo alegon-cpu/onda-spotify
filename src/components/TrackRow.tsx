@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { askText } from './AskText';
 import { favoritesStore, library, playlistsStore, useStore } from '../lib/store';
 import { art, trackKey, type Track } from '../lib/types';
 import { fmtTime } from '../lib/format';
@@ -191,8 +192,7 @@ export function TrackMenu({ t, onClose, onRemove, removeLabel = 'Quitar de esta 
             <button
               className="menu-item"
               onClick={act(() => {
-                const name = window.prompt('Nombre de la nueva lista', `Mi lista ${playlists.length + 1}`);
-                if (name?.trim()) library.createPlaylist(name.trim(), t);
+                void askText({ title: 'Nueva lista', value: `Mi lista ${playlists.length + 1}`, ok: 'Crear' }).then((name) => name && library.createPlaylist(name, t));
               })}
             >
               ＋ Nueva lista…

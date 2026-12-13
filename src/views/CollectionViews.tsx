@@ -1,5 +1,6 @@
 // Páginas de listas: mixes, favoritos y listas propias.
 import { useEffect, useState } from 'react';
+import { askText } from '../components/AskText';
 import { ago, linkPlaylist, linkState, refreshIfStale, refreshPlaylist, sourceName } from '../lib/linked';
 import { buildMix, cachedHome, hueOf, recommendForList } from '../lib/recs';
 import { Art } from '../components/Art';
@@ -224,8 +225,7 @@ export function PlaylistView({ id }: { id: string }) {
           <button
             className="btn btn-outline"
             onClick={() => {
-              const n = window.prompt('Nuevo nombre', p.name);
-              if (n?.trim()) library.renamePlaylist(p.id, n.trim());
+              void askText({ title: 'Renombrar lista', value: p.name, ok: 'Guardar' }).then((n) => n && library.renamePlaylist(p.id, n));
             }}
           >
             Renombrar
@@ -236,10 +236,15 @@ export function PlaylistView({ id }: { id: string }) {
               disabled={linking}
               title="Mantenerla al día con una lista de Spotify, Deezer o YouTube"
               onClick={() => {
-                const url = window.prompt(
-                  'Pega el enlace de la lista de Spotify, Deezer o YouTube con la que quieres enlazarla. Las canciones que ya tienes se quedan, y entran las que falten.',
-                );
-                if (url?.trim()) linkPlaylist(p.id, url).catch((e) => window.alert((e as Error).message));
+                void askText({
+                  title: 'Enlazar con otra lista',
+                  message: 'Pega el enlace de una lista pública de Spotify, Deezer o YouTube. Las canciones que ya tienes se quedan, entran las que falten y a partir de ahí se mantiene al día sola.',
+                  placeholder: 'https://open.spotify.com/playlist/…',
+                  ok: 'Enlazar',
+                  multiline: true,
+                }).then((url) => {
+                  if (url) linkPlaylist(p.id, url).catch((e) => window.alert((e as Error).message));
+                });
               }}
             >
               {linking ? 'Enlazando…' : 'Enlazar'}
