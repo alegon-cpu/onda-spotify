@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { DeviceButton } from './Connect';
 import { library, favoritesStore, useStore } from '../lib/store';
 import { fmtTime } from '../lib/format';
-import { art, trackKey } from '../lib/types';
+import { trackKey } from '../lib/types';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { MAX_VOLUME, usePosition } from '../hooks/usePlayer';
 import { useRouter } from '../hooks/useRouter';

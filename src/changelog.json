@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.9.1",
+    "notes": [
+      "Arreglado: con listas largas, pasar de canción gastaba mucho más de lo necesario",
+      "Arreglado: con el tiempo, el almacenamiento se podía llenar y dejar de poner canciones nuevas",
+      "Arreglado: la flecha arriba del teclado bajaba el volumen si estaba por encima del 100 %",
+      "Menos canciones que no se encuentran cuando YouTube falla un momento"
+    ]
+  },
+  {
     "version": "1.9.0",
     "notes": [
       "Gasta mucha menos batería en el móvil: con la pantalla apagada solo sigue la música",

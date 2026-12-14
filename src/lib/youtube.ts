@@ -123,7 +123,11 @@ export async function searchTracks(q: string): Promise<Track[]> {
 
   cache[norm] = { at: Date.now(), tracks };
   const entries = Object.entries(cache).sort((a, b) => b[1].at - a[1].at).slice(0, 150);
-  localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    /* lleno */
+  }
   return tracks;
 }
 
@@ -165,11 +169,47 @@ function sameSong(want: string, title: string) {
   return words.filter((w) => have.has(w)).length / words.length >= 0.75;
 }
 
-function resolvedMap(): Record<string, string | string[]> {
+/*
+ * Cachés guardadas en el aparato. Se leen de localStorage una sola vez y se quedan en memoria:
+ * antes se volvían a leer enteras en cada comprobación (cientos de veces al cambiar de canción
+ * con una lista larga). La de vídeos encontrados tiene tope para no llenar el almacenamiento.
+ */
+const MAX_RESOLVED = 4000;
+const MAX_IDS = 6; // candidatos que se guardan por canción (por si el primero no se deja poner)
+// búsquedas de versiones anteriores de Onda: ya no se usan y ocupaban sitio
+for (const old of ['onda.resolved', 'onda.resolved2', 'onda.resolved3', 'onda.resolved4']) localStorage.removeItem(old);
+
+function load<T>(key: string, empty: T): T {
   try {
-    return JSON.parse(localStorage.getItem(RESOLVED_KEY) || '{}');
+    return JSON.parse(localStorage.getItem(key) || 'null') ?? empty;
   } catch {
-    return {};
+    return empty;
+  }
+}
+function save(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false; // almacenamiento lleno: se sigue funcionando con lo que hay en memoria
+  }
+}
+
+let resolvedMem: Record<string, string | string[]> | null = null;
+function resolvedMap(): Record<string, string | string[]> {
+  return (resolvedMem ??= load<Record<string, string | string[]>>(RESOLVED_KEY, {}));
+}
+/** Guarda los vídeos de una canción (la pone la última: las más antiguas se borran primero). */
+function setResolved(k: string, ids: string[]) {
+  const m = resolvedMap();
+  delete m[k];
+  m[k] = ids.slice(0, MAX_IDS);
+  const keys = Object.keys(m);
+  for (const old of keys.slice(0, Math.max(0, keys.length - MAX_RESOLVED))) delete m[old];
+  if (!save(RESOLVED_KEY, m)) {
+    // lleno: se queda con la mitad más reciente e intenta otra vez
+    for (const old of Object.keys(m).slice(0, Math.floor(keys.length / 2))) delete m[old];
+    save(RESOLVED_KEY, m);
   }
 }
 const asList = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
@@ -183,41 +223,33 @@ export function knownVideo(t: Track) {
   if (t.dz) return found || '';
   return t.id || found || '';
 }
-function pinMap(): Record<string, string> {
-  try {
-    return JSON.parse(localStorage.getItem(PIN_KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
+
+let pinMem: Record<string, string> | null = null;
+const pinMap = () => (pinMem ??= load<Record<string, string>>(PIN_KEY, {}));
 /** Si el vídeo elegido a mano para esta canción es este, se olvida. */
 export function unpin(t: Track, id: string) {
   const m = pinMap();
   if (m[trackKeyFor(t)] !== id) return;
   delete m[trackKeyFor(t)];
-  localStorage.setItem(PIN_KEY, JSON.stringify(m));
+  save(PIN_KEY, m);
 }
 /** Vídeos que no se dejan poner fuera de YouTube (para no ofrecerlos otra vez). */
 const BLOCKED_KEY = 'onda.noembed';
-const blocked = (): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem(BLOCKED_KEY) || '[]');
-  } catch {
-    return [];
-  }
-};
+let blockedMem: string[] | null = null;
+const blocked = () => (blockedMem ??= load<string[]>(BLOCKED_KEY, []));
 export function markBlocked(id: string) {
   const b = blocked();
   if (b.includes(id)) return;
-  localStorage.setItem(BLOCKED_KEY, JSON.stringify([...b, id].slice(-500)));
+  b.push(id);
+  if (b.length > 500) b.splice(0, b.length - 500);
+  save(BLOCKED_KEY, b);
 }
 /** Vídeo elegido a mano para esta canción, o ''. */
 export const pinnedVideo = (t: Track) => pinMap()[trackKeyFor(t)] || '';
 /** Guarda el vídeo elegido a mano (sustituye al de la búsqueda para siempre en este aparato). */
 export function pinVideo(t: Track, id: string) {
-  const m = pinMap();
-  m[trackKeyFor(t)] = id;
-  localStorage.setItem(PIN_KEY, JSON.stringify(m));
+  pinMap()[trackKeyFor(t)] = id;
+  save(PIN_KEY, pinMap());
 }
 const trackKeyFor = (t: Track) => (t.dz ? `dz:${t.dz}` : `q:${norm(t.artist)}|${norm(t.title)}`);
 
@@ -228,11 +260,9 @@ const trackKeyFor = (t: Track) => (t.dz ? `dz:${t.dz}` : `q:${norm(t.artist)}|${
 export function nextCandidate(t: Track, badId: string) {
   markBlocked(badId);
   unpin(t, badId);
-  const map = resolvedMap();
   const k = trackKeyFor(t);
-  const list = asList(map[k]).filter((x) => x !== badId);
-  map[k] = list;
-  localStorage.setItem(RESOLVED_KEY, JSON.stringify(map));
+  const list = asList(resolvedMap()[k]).filter((x) => x !== badId);
+  setResolved(k, list);
   return list[0] || '';
 }
 
@@ -375,9 +405,7 @@ export async function resolveTrack(t: Track): Promise<Track> {
   let ids = rank(t, await searchBoth(t));
   if (!ids.length) ids = rank(t, await officialSearch(t));
   if (!ids.length) throw new YtError(`No encuentro "${t.title}" en YouTube.`);
-  const map = resolvedMap();
-  map[trackKeyFor(t)] = ids;
-  localStorage.setItem(RESOLVED_KEY, JSON.stringify(map));
+  setResolved(trackKeyFor(t), ids);
   return { ...t, id: ids[0], thumb: t.thumb || `https://i.ytimg.com/vi/${ids[0]}/mqdefault.jpg` };
 }
 

@@ -8,7 +8,7 @@ import { findArtistId } from '../lib/deezer';
 import { favoritesStore, library, settingsStore, updateSettings, useStore } from '../lib/store';
 import { LyricsView } from './LyricsView';
 import { isMobile } from '../lib/device';
-import { art, trackKey, type Track } from '../lib/types';
+import { trackKey, type Track } from '../lib/types';
 import { fmtNum } from '../lib/format';
 import { ChevronDownIcon, HeartIcon, HeartOutlineIcon, MoreIcon, RadioIcon } from './Icons';
 import { Seek, Transport, Volume } from './PlayerBar';

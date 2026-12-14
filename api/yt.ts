@@ -122,7 +122,10 @@ export async function GET(request: Request): Promise<Response> {
   if (!q) return Response.json({ error: 'Falta la búsqueda.' }, { status: 400 });
   try {
     const items = await searchYouTube(q);
-    return Response.json({ items }, { headers: { 'cache-control': 's-maxage=86400, stale-while-revalidate=604800' } });
+    // Una respuesta vacía suele ser un fallo puntual de YouTube: no se guarda (si no, esa canción
+    // no se encontraría en todo el día para nadie)
+    const cache = items.length ? 's-maxage=86400, stale-while-revalidate=604800' : 'no-store';
+    return Response.json({ items }, { headers: { 'cache-control': cache } });
   } catch (err) {
     return Response.json({ error: (err as Error).message }, { status: 502 });
   }

@@ -10,7 +10,7 @@ import { PlayerContext } from './hooks/usePlayerContext';
 import { library, playlistsStore, favoritesStore, savedArtistsStore, settingsStore, useStore } from './lib/store';
 import { desktop, isDesktopApp, isMobile } from './lib/device';
 import { Ambient } from './components/Ambient';
-import { art, NO_ART } from './lib/types';
+import { NO_ART } from './lib/types';
 import { accentOf } from './lib/theme';
 import { PlayerBar } from './components/PlayerBar';
 import { NowPlayingPanel, NowPlayingScreen } from './components/NowPlaying';
@@ -40,15 +40,6 @@ const TABS: { id: Tab; label: string; icon: typeof SearchIcon; active?: typeof S
   { id: 'wrapped', label: 'Tu Onda', icon: SparkIcon },
   { id: 'settings', label: 'Ajustes', icon: GearIcon },
 ];
-
-const ACCENT: Record<string, [string, string]> = {
-  violeta: ['#8b5cf6', '#22d3ee'],
-  oceano: ['#0ea5e9', '#34d399'],
-  atardecer: ['#f97316', '#ec4899'],
-  bosque: ['#22c55e', '#a3e635'],
-  rosa: ['#ec4899', '#a78bfa'],
-  oro: ['#f59e0b', '#fde047'],
-};
 
 export default function App() {
   const settings = useStore(settingsStore);
@@ -168,7 +159,7 @@ export default function App() {
       else if (e.key === 'ArrowLeft') c.skip(-10000);
       else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        c.setVolume(Math.min(100, connected.state.volume + 5));
+        c.setVolume(connected.state.volume + 5); // el tope (100 % o 200 % en las apps) lo pone setVolume
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         c.setVolume(Math.max(0, connected.state.volume - 5));

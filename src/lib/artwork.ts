@@ -30,6 +30,10 @@ let saveTimer = 0;
 const persist = () => {
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
+    // tope: las 3000 más recientes (si no, crece sin fin con cada canción que se ve)
+    const keys = Object.keys(cache);
+    if (keys.length > 3000)
+      cache = Object.fromEntries(Object.entries(cache).sort((x, y) => y[1].at - x[1].at).slice(0, 3000));
     try {
       localStorage.setItem(KEY, JSON.stringify(cache));
     } catch {

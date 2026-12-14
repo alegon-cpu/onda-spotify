@@ -5,7 +5,7 @@ import { apiKeyFromEnv } from '../lib/youtube';
 import { desktop, isDesktopApp, isIOS, isMobile, isStandalone, isNativeApp, isAndroid } from '../lib/device';
 import { nativeMedia } from '../lib/nativeMedia';
 import { buildHome } from '../lib/recs';
-import type { Accent, Visualizer as VisualizerKind } from '../lib/types';
+import type { Visualizer as VisualizerKind } from '../lib/types';
 import { Visualizer } from '../components/Visualizer';
 import { fmtNum } from '../lib/format';
 import { ACCENTS } from '../lib/theme';

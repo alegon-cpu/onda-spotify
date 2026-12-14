@@ -156,7 +156,8 @@ export function usePlayer(hostId: string) {
       const key = trackKey(t);
       resolveTrack(t)
         .then((r) => {
-          const fix = (list: Track[]) => list.map((x) => (needsVideo(x) && trackKey(x) === key ? r : x));
+          // primero la clave (barata); solo a esa canción se le mira si le falta el vídeo
+          const fix = (list: Track[]) => list.map((x) => (trackKey(x) === key && needsVideo(x) ? r : x));
           s.current.queue = fix(s.current.queue);
           setQueue(fix);
         })

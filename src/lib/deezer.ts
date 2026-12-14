@@ -124,7 +124,11 @@ export async function findArtistId(name: string): Promise<number | undefined> {
   const [a] = await catalog.searchArtists(name, 1).catch(() => []);
   if (!a) return undefined;
   map[key] = a.id;
-  localStorage.setItem(k, JSON.stringify(map));
+  try {
+    localStorage.setItem(k, JSON.stringify(map));
+  } catch {
+    /* lleno */
+  }
   return a.id;
 }
 

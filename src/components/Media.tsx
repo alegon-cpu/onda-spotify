@@ -2,7 +2,7 @@ import { useRef, type ReactNode } from 'react';
 import type { DzAlbum, DzArtist } from '../lib/deezer';
 import { bigPicture } from '../lib/deezer';
 import type { Mix } from '../lib/recs';
-import { art, trackKey, type Track } from '../lib/types';
+import { trackKey, type Track } from '../lib/types';
 import { useRouter } from '../hooks/useRouter';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { buildMix } from '../lib/recs';

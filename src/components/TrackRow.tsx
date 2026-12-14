@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { askText } from './AskText';
 import { favoritesStore, library, playlistsStore, useStore } from '../lib/store';
-import { art, trackKey, type Track } from '../lib/types';
+import { trackKey, type Track } from '../lib/types';
 import { fmtTime } from '../lib/format';
 import { useRouter } from '../hooks/useRouter';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
