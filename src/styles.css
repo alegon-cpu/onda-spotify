@@ -945,3 +945,6 @@ body { background: var(--bg); }
 .np-pulse.on i:nth-child(4n) { animation-duration: .9s; animation-delay: -.35s; }
 .np-pulse.on i:nth-child(5n) { animation-duration: 1.3s; animation-delay: -.8s; }
 @media (prefers-reduced-motion: reduce) { .np-pulse.on i { animation: none; transform: scaleY(.4); } }
+
+/* Sin música sonando: las manchas del fondo se quedan quietas (la pantalla no se redibuja sin motivo) */
+:root.idle .ambient-blob { animation-play-state: paused; }

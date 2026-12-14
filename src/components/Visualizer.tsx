@@ -20,6 +20,26 @@ if (typeof window !== 'undefined') {
   });
 }
 
+/*
+ * App de PC: el reproductor solo mide el sonido mientras alguna gráfica se está dibujando.
+ * Con todas paradas (ocultas, tapadas, en pausa o la ventana minimizada) se le dice que pare.
+ */
+const drawing = new Set<object>();
+let spectrumWanted: boolean | null = null;
+function tellSpectrum(force = false) {
+  const want = drawing.size > 0;
+  if (!force && want === spectrumWanted) return;
+  spectrumWanted = want;
+  const f = document.getElementById('yt-host') as HTMLIFrameElement | null;
+  f?.contentWindow?.postMessage({ onda: 'spectrum', want }, '*');
+}
+if (typeof window !== 'undefined') {
+  // el reproductor avisa al empezar a medir (p. ej. tras cargarse): se le repite lo que toca
+  window.addEventListener('message', (e) => {
+    if ((e.data as { onda?: string } | null)?.onda === 'spectrum-ready') tellSpectrum(true);
+  });
+}
+
 /** Nivel 0..1 de la barra i (de n) a partir de las bandas reales. */
 function realLevel(i: number, n: number) {
   const b = spectrum.bands;
@@ -114,6 +134,13 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
     const covered = () => !hero && heroes > 0;
     let lastFrame = 0;
     let running = false;
+    const me = {};
+    const setRun = (on: boolean) => {
+      running = on;
+      if (on) drawing.add(me);
+      else drawing.delete(me);
+      tellSpectrum();
+    };
     const syncPos = () => {
       const p = position.get();
       if (p !== live.current.pos) {
@@ -125,11 +152,11 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
     syncPos();
     const start = () => {
       if (running || appHidden() || !onScreen || !c.clientWidth || covered()) return;
-      running = true;
+      setRun(true);
       raf = requestAnimationFrame(draw);
     };
     wake.current = start;
-    const offVis = onVisibility(() => (appHidden() ? (cancelAnimationFrame(raf), (running = false)) : start()));
+    const offVis = onVisibility(() => (appHidden() ? (cancelAnimationFrame(raf), (setRun(false))) : start()));
 
     const draw = (now: number) => {
       if (frameMs && now - lastFrame < frameMs) {
@@ -141,7 +168,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
       const W = c.width;
       const H = c.height;
       if (!W || !H || !onScreen || covered()) {
-        running = false; // oculta: se para hasta que vuelva a verse
+        setRun(false); // oculta: se para hasta que vuelva a verse
         return;
       }
       g.clearRect(0, 0, W, H);
@@ -282,7 +309,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
         let settled = !L.playing;
         if (settled) for (let i = 0; i < bars; i++) if (levels[i] > 0.035 || peaks[i] > 0.07) settled = false;
         if (settled) {
-          running = false;
+          setRun(false);
           host?.style.setProperty('--beat', '0');
           return;
         }
@@ -292,7 +319,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
     start();
     return () => {
       cancelAnimationFrame(raf);
-      running = false;
+      setRun(false);
       wake.current = () => {};
       unsubPos();
       offVis();

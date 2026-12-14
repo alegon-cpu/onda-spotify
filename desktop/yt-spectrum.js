@@ -15,6 +15,14 @@
   // Volumen por encima del 100 % (Onda lo manda con postMessage): 1 = normal, 2 = 200 %.
   var boost = 1;
   var syncs = [];
+  // Onda dice si hay alguna gráfica dibujándose; si no, no se mide (ahorra CPU)
+  var want = true;
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data || e.data.onda !== 'spectrum') return;
+    want = !!e.data.want;
+    if (want) start();
+    else stop();
+  });
   window.addEventListener('message', function (e) {
     if (e.source !== window.parent || !e.data || e.data.onda !== 'boost') return;
     var v = Number(e.data.value);
@@ -55,6 +63,10 @@
         data = new Uint8Array(analyser.frequencyBinCount);
         if (hooked) hooked.add(video);
         start();
+        // pregunta a Onda si hay alguna gráfica a la vista (si no, se para)
+        try {
+          window.parent.postMessage({ onda: 'spectrum-ready' }, '*');
+        } catch (e) {}
       };
       if (ctx.state === 'running') go();
       else ctx.resume().then(go, function () {});
@@ -79,11 +91,15 @@
     return out;
   }
 
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = 0;
+  }
+  var video = null;
   function start() {
-    if (timer) return;
+    if (timer || !want || !analyser) return;
     timer = setInterval(function () {
-      if (!analyser) return;
-      var v = document.querySelector('video');
+      var v = video && video.isConnected ? video : (video = document.querySelector('video'));
       if (!v || v.paused) return;
       analyser.getByteFrequencyData(data);
       try {

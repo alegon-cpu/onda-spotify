@@ -35,12 +35,16 @@ ipcMain.on('onda:discord-enabled', (e) => {
 async function enableAdblock(ses) {
   ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'yt-preload.cjs') });
 
-  const cache = path.join(app.getPath('userData'), 'adblock-engine.bin');
+  // (adblock-engine.bin era la caché de las listas completas: se borra)
+  fs.rm(path.join(app.getPath('userData'), 'adblock-engine.bin'), { force: true }, () => {});
+  const cache = path.join(app.getPath('userData'), 'adblock-ads.bin');
   try {
     if (Date.now() - fs.statSync(cache).mtimeMs > LIST_MAX_AGE) fs.rmSync(cache);
   } catch {}
   try {
-    const blocker = await ElectronBlocker.fromPrebuiltFull(fetch, {
+    // Solo las listas de anuncios: las "completas" (rastreadores, cookies, molestias…) ocupaban
+    // bastante más memoria y Onda solo abre YouTube, Deezer y Firebase.
+    const blocker = await ElectronBlocker.fromPrebuiltAdsOnly(fetch, {
       path: cache,
       read: fs.promises.readFile,
       write: fs.promises.writeFile,
@@ -72,6 +76,7 @@ function createWindow() {
       nodeIntegrationInSubFrames: true, // para que el preload llegue al iframe de YouTube
       backgroundThrottling: false, // que la música no se corte al minimizar
       autoplayPolicy: 'no-user-gesture-required',
+      spellcheck: false, // no hay donde escribir textos largos: el corrector solo gastaba memoria
     },
   });
   win.once('ready-to-show', () => win.show());

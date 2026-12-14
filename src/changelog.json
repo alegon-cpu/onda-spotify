@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.9.2",
+    "notes": [
+      "App de PC: menos memoria (solo las listas de bloqueo de anuncios) y sin corrector ortográfico",
+      "App de PC: el sonido solo se analiza cuando hay una gráfica a la vista",
+      "El fondo se queda quieto con la música en pausa: menos trabajo para la tarjeta gráfica"
+    ]
+  },
+  {
     "version": "1.9.1",
     "notes": [
       "Arreglado: con listas largas, pasar de canción gastaba mucho más de lo necesario",

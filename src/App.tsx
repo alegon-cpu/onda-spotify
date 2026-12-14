@@ -123,6 +123,12 @@ export default function App() {
     r.classList.toggle('desktop-app', isDesktopApp);
   }, [settings.accent, settings.compact, settings.reduceMotion, lowBattery]);
 
+  // Sin música, el fondo se queda quieto: si no, la tarjeta gráfica redibuja sin parar sin que pase nada
+  const playingNow = player.state.isPlaying;
+  useEffect(() => {
+    document.documentElement.classList.toggle('idle', !playingNow);
+  }, [playingNow]);
+
   // En el móvil, al empezar algo nuevo se abre la pantalla Reproduciendo (como las apps de música)
   const playList = connected.controls.playList;
   const ctrl = {
