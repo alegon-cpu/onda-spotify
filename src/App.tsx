@@ -68,7 +68,7 @@ const FriendsView = lazy(() => views.friends().then((m) => ({ default: m.Friends
 const idle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 8000 }) : setTimeout(fn, 4000));
 idle(() => Object.values(raw).forEach((v) => void v().catch(() => {})));
 
-import { shareNowPlaying, useAccount } from './lib/cloud';
+import { newFollowersCount, shareNowPlaying, useAccount, useFollowers } from './lib/cloud';
 import { Avatar } from './components/Account';
 import { Art } from './components/Art';
 import { knownArt } from './lib/artwork';
@@ -101,6 +101,7 @@ export default function App() {
   /** lo que suena en ESTE aparato */
   const here = player.state.current;
   const account = useAccount();
+  const newFollowers = newFollowersCount(useFollowers());
 
   // Lo que suena se comparte con tus amigos (si tienes cuenta y lo permites)
   const sharing = account.status === 'in' && account.profile?.share !== false;
@@ -265,6 +266,11 @@ export default function App() {
               ))}
               <button className={tab === 'friends' ? 'on' : ''} onClick={() => go({ name: 'friends' })}>
                 {account.profile ? <Avatar profile={account.profile} size={22} /> : <FriendsIcon size={22} />} <span>Amigos</span>
+                {newFollowers > 0 && (
+                  <span className="nav-badge" aria-label={`${newFollowers} te han añadido`}>
+                    {newFollowers}
+                  </span>
+                )}
               </button>
             </nav>
             <div className="side-lib">
@@ -368,6 +374,8 @@ export default function App() {
               <button key={id} className={tab === id ? 'on' : ''} onClick={() => go({ name: id })}>
                 {tab === id && Active ? <Active size={24} /> : <Icon size={24} />}
                 <span>{label}</span>
+                {/* en el móvil, Amigos está dentro de Ajustes */}
+                {id === 'settings' && newFollowers > 0 && <span className="nav-badge">{newFollowers}</span>}
               </button>
             ))}
           </nav>

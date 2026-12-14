@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.0.1",
+    "notes": [
+      "Amigos: nuevo apartado «Te siguen», con aviso cuando alguien te añade y botón para seguirle tú también",
+      "Los errores de permisos de las salas ahora se explican en español"
+    ]
+  },
+  {
     "version": "2.0.0",
     "notes": [
       "Escuchar juntos: crea una sala en Amigos y quien entre con el código oye lo mismo que tú, a la vez",

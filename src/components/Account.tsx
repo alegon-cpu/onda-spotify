@@ -12,6 +12,8 @@ import {
   updateProfile,
   useAccount,
   type Profile,
+  newFollowersCount,
+  useFollowers,
 } from '../lib/cloud';
 import { hashHue } from '../lib/color';
 import { useRouter } from '../hooks/useRouter';
@@ -143,6 +145,7 @@ function ProfileEditor() {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const photoRef = useRef<HTMLInputElement>(null);
+  const newFollowers = newFollowersCount(useFollowers());
 
   const act = async (fn: () => Promise<unknown>, done?: string) => {
     setBusy(true);
@@ -225,6 +228,7 @@ function ProfileEditor() {
         <div className="btn-row">
           <button className="btn btn-primary btn-sm" onClick={() => go({ name: 'friends' })}>
             Amigos
+            {newFollowers > 0 && <span className="nav-badge">{newFollowers}</span>}
           </button>
           <button className="btn btn-ghost btn-sm" onClick={startEdit}>
             Editar perfil

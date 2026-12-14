@@ -1039,3 +1039,16 @@ body { background: var(--bg); }
 /* tema claro en el móvil: menú de abajo y mini reproductor claros */
 :root.light .tabs { background: linear-gradient(to top, var(--bg) 45%, rgb(245 243 250 / .88)); box-shadow: 0 -1px 0 var(--line); }
 :root.light .player { background: color-mix(in srgb, var(--np, var(--accent)) 20%, #fff); box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+
+/* Te siguen */
+.followers { margin: 8px 0 22px; }
+.followers h2 { font-size: 18px; margin: 0 0 8px; }
+.follower-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.follower { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.follower-text { flex: 1; min-width: 0; display: grid; }
+.pill.new { background: var(--accent); color: var(--ink); }
+/* número de avisos sobre Amigos / Ajustes */
+.nav-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #17142b; font-size: 11px; font-weight: 800; display: inline-grid; place-items: center; margin-left: auto; }
+.tabs button { position: relative; }
+.tabs .nav-badge { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }
+.btn .nav-badge { margin-left: 6px; }

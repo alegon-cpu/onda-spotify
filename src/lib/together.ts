@@ -1,7 +1,7 @@
 // Escuchar juntos: una sala con código. Quien la crea (anfitrión) manda qué suena, si está en
 // pausa y por qué segundo va; los demás lo siguen en su aparato. Va por Firestore, como Onda Connect.
 import type { Track } from './types';
-import { cloudDb, getAccount } from './cloud';
+import { cloudDb, friendly, getAccount } from './cloud';
 
 export interface Room {
   id: string;
@@ -79,6 +79,13 @@ function stopWatching() {
 
 /** Crea una sala con lo que suena ahora. Devuelve el código. */
 export async function createRoom(track: Track | null, pos: number, playing: boolean) {
+  try {
+    return await createRoomRaw(track, pos, playing);
+  } catch (e) {
+    throw friendly(e);
+  }
+}
+async function createRoomRaw(track: Track | null, pos: number, playing: boolean) {
   const { db, fs, uid } = await cloudDb();
   await leaveRoom();
   let id = newCode();
@@ -91,6 +98,13 @@ export async function createRoom(track: Track | null, pos: number, playing: bool
 }
 
 export async function joinRoom(code: string) {
+  try {
+    await joinRoomRaw(code);
+  } catch (e) {
+    throw friendly(e);
+  }
+}
+async function joinRoomRaw(code: string) {
   const id = normalizeCode(code);
   if (id.length !== 6) throw new Error('El código tiene 6 letras o números.');
   const { db, fs, uid } = await cloudDb();

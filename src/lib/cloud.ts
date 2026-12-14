@@ -102,10 +102,12 @@ async function boot() {
       void import('./sync').then((s) => s.stopSync());
       void import('./remote').then((r) => r.stopRemote());
       void import('./youtube').then((y) => y.setCommunity(null));
+      stopFollowers();
       return setAccount({ status: 'out', user: null, profile: null });
     }
     void import('./sync').then((s) => s.startSync(db, m.fs, u.uid));
     void import('./remote').then((r) => r.startRemote(db, m.fs, u.uid));
+    startFollowers(db, m.fs, u.uid);
     void import('./youtube').then((y) =>
       y.setCommunity({
         get: async (k) => {
@@ -147,9 +149,9 @@ const MESSAGES: Record<string, string> = {
   'auth/too-many-requests': 'Demasiados intentos. Espera un poco y vuelve a probar.',
   'auth/network-request-failed': 'Sin conexión. Comprueba internet y vuelve a probar.',
   'auth/requires-recent-login': 'Por seguridad, cierra sesión, vuelve a entrar y repite la acción.',
-  'permission-denied': 'El servidor ha rechazado el cambio (revisa las reglas de Firestore).',
+  'permission-denied': 'Firebase no da permiso para esto: faltan las reglas nuevas de Onda en Firebase (Firestore → Reglas).',
 };
-function friendly(e: unknown): Error {
+export function friendly(e: unknown): Error {
   const code = (e as { code?: string })?.code ?? '';
   return new Error(MESSAGES[code] ?? (e as Error)?.message ?? 'Algo ha fallado.');
 }
@@ -316,12 +318,93 @@ export async function follow(uid: string) {
   const me = account.user?.uid;
   if (!me) throw new Error('Entra en tu cuenta primero.');
   if (uid === me) throw new Error('Ese eres tú.');
-  await run(({ db, m }) => m.fs.setDoc(m.fs.doc(db, 'users', me, 'following', uid), { uid, since: Date.now() }));
+  await run(async ({ db, m }) => {
+    const since = Date.now();
+    const b = m.fs.writeBatch(db);
+    b.set(m.fs.doc(db, 'users', me, 'following', uid), { uid, since });
+    // y en su lista de «Te siguen», para que se entere
+    b.set(m.fs.doc(db, 'users', uid, 'followers', me), { uid: me, since });
+    await b.commit();
+  });
 }
 export async function unfollow(uid: string) {
   const me = account.user?.uid;
   if (!me) return;
-  await run(({ db, m }) => m.fs.deleteDoc(m.fs.doc(db, 'users', me, 'following', uid)));
+  await run(async ({ db, m }) => {
+    await m.fs.deleteDoc(m.fs.doc(db, 'users', me, 'following', uid));
+    await m.fs.deleteDoc(m.fs.doc(db, 'users', uid, 'followers', me)).catch(() => {});
+  });
+}
+
+// ---------------- te siguen ----------------
+export interface Follower extends Profile {
+  since: number;
+  /** tú también le sigues */
+  following: boolean;
+}
+const SEEN_KEY = 'onda.followersSeen';
+let followers: Follower[] = [];
+let followersSeen = Number(localStorage.getItem(SEEN_KEY) || 0);
+const followerListeners = new Set<() => void>();
+let followersSnap = { list: followers, seen: followersSeen };
+const emitFollowers = () => {
+  followersSnap = { list: followers, seen: followersSeen };
+  followerListeners.forEach((l) => l());
+};
+/** Quién te sigue y desde cuándo miraste la lista por última vez. */
+export const useFollowers = () =>
+  useSyncExternalStore(
+    (l) => {
+      followerListeners.add(l);
+      return () => followerListeners.delete(l);
+    },
+    () => followersSnap,
+  );
+/** Cuántos te han añadido desde la última vez que abriste Amigos. */
+export const newFollowersCount = (s: { list: Follower[]; seen: number }) => s.list.filter((f) => f.since > s.seen).length;
+export function markFollowersSeen() {
+  followersSeen = Date.now();
+  localStorage.setItem(SEEN_KEY, String(followersSeen));
+  emitFollowers();
+}
+let followersStop: (() => void) | null = null;
+function stopFollowers() {
+  followersStop?.();
+  followersStop = null;
+  followers = [];
+  emitFollowers();
+}
+function startFollowers(db: Firestore, fs: typeof import('firebase/firestore'), me: string) {
+  stopFollowers();
+  // Quien siguió a alguien antes de que existiera «Te siguen»: se le apunta ahora en su lista
+  const flag = `onda.followersBackfill.${me}`;
+  if (!localStorage.getItem(flag))
+    void fs
+      .getDocs(fs.collection(db, 'users', me, 'following'))
+      .then(async (snap) => {
+        await Promise.all(snap.docs.map((d) => fs.setDoc(fs.doc(db, 'users', d.id, 'followers', me), { uid: me, since: Number(d.data().since) || Date.now() })));
+        localStorage.setItem(flag, '1');
+      })
+      .catch(() => {});
+  let seq = 0;
+  followersStop = fs.onSnapshot(
+    fs.collection(db, 'users', me, 'followers'),
+    async (snap) => {
+      const my = ++seq;
+      const list = await Promise.all(
+        snap.docs.map(async (d) => {
+          const [p, back] = await Promise.all([fs.getDoc(fs.doc(db, 'users', d.id)), fs.getDoc(fs.doc(db, 'users', me, 'following', d.id)).catch(() => null)]);
+          return p.exists() ? { ...toProfile(d.id, p.data()), since: Number(d.data().since) || 0, following: !!back?.exists() } : null;
+        }),
+      ).catch(() => null);
+      if (!list || my !== seq) return;
+      followers = list.filter((x): x is Follower => !!x).sort((a, b) => b.since - a.since);
+      emitFollowers();
+    },
+    () => {
+      /* sin reglas nuevas todavía: la lista se queda vacía */
+    },
+  );
 }
 
 export interface Friend extends Profile {

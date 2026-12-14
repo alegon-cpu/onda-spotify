@@ -26,6 +26,15 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == uid;
       }
 
+      // Quién te sigue: solo lo lees tú; cada uno solo puede apuntarse (o quitarse) a sí mismo.
+      match /followers/{other} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == other
+          && request.resource.data.keys().hasOnly(['uid', 'since'])
+          && request.resource.data.uid == other;
+        allow delete: if request.auth != null && (request.auth.uid == other || request.auth.uid == uid);
+      }
+
       // A quién sigues: solo tú lo cambias; tus amigos pueden comprobar si les sigues.
       match /following/{other} {
         allow read: if request.auth != null;

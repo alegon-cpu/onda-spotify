@@ -1,6 +1,6 @@
 import { appHidden } from '../lib/visibility';
 import { useEffect, useState, type FormEvent } from 'react';
-import { cloudEnabled, findByUsername, follow, unfollow, useAccount, watchFriends, type Friend } from '../lib/cloud';
+import { cloudEnabled, findByUsername, follow, markFollowersSeen, unfollow, useAccount, useFollowers, watchFriends, type Friend } from '../lib/cloud';
 import { sizedArt } from '../lib/artwork';
 import { Avatar } from '../components/Account';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
@@ -101,6 +101,8 @@ export function FriendsView() {
         </p>
       )}
 
+      <FollowersSection friends={friends} />
+
       {friends === null ? (
         <p className="muted">Cargando…</p>
       ) : friends.length === 0 ? (
@@ -155,5 +157,53 @@ export function FriendsView() {
         </ul>
       )}
     </div>
+  );
+}
+
+/** «Te siguen»: quién te ha añadido, con lo nuevo marcado y un botón para seguirle tú también. */
+function FollowersSection({ friends }: { friends: Friend[] | null }) {
+  const fol = useFollowers();
+  // lo que era nuevo al abrir Amigos se sigue marcando mientras estás aquí
+  const [seenAtOpen] = useState(fol.seen);
+  const [busy, setBusy] = useState('');
+  useEffect(() => {
+    markFollowersSeen();
+  }, [fol.list.length]);
+  if (!fol.list.length) return null;
+  const mine = new Set((friends ?? []).map((f) => f.uid));
+  return (
+    <section className="followers">
+      <h2>
+        Te siguen <span className="muted small">· {fol.list.length}</span>
+      </h2>
+      <ul className="follower-list">
+        {fol.list.map((f) => (
+          <li key={f.uid} className="follower">
+            <Avatar profile={f} size={40} />
+            <span className="follower-text">
+              <b>{f.name || '@' + f.username}</b>
+              <span className="muted small">
+                @{f.username} · {ago(f.since)}
+              </span>
+            </span>
+            {f.since > seenAtOpen && <span className="pill new">Nuevo</span>}
+            {mine.has(f.uid) ? (
+              <span className="muted small">Os seguís</span>
+            ) : (
+              <button
+                className="btn btn-primary btn-sm"
+                disabled={busy === f.uid}
+                onClick={() => {
+                  setBusy(f.uid);
+                  void follow(f.uid).finally(() => setBusy(''));
+                }}
+              >
+                Seguir también
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
