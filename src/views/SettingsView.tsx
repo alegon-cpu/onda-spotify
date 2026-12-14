@@ -13,6 +13,7 @@ import { AccountCard } from '../components/Account';
 import { useAccount } from '../lib/cloud';
 import { syncStatus } from '../lib/sync';
 import { useSyncExternalStore } from 'react';
+import { checkForUpdate } from '../components/UpdatePrompt';
 
 function SyncBadge() {
   const st = useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
@@ -42,6 +43,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 }
 
 export function SettingsView() {
+  const [checking, setChecking] = useState(false);
   const s = useStore(settingsStore);
   const plays = useStore(playsStore);
   const favs = useStore(favoritesStore);
@@ -313,13 +315,16 @@ export function SettingsView() {
         <Row title="Buscar actualizaciones">
           <button
             className="btn btn-outline btn-sm"
+            disabled={checking}
             onClick={async () => {
-              const r = await navigator.serviceWorker?.getRegistration();
-              await r?.update();
-              flash(r?.waiting ? 'Hay una versión nueva: pulsa Actualizar en el aviso.' : 'Tienes la última versión ✔');
+              setChecking(true);
+              const res = await checkForUpdate();
+              setChecking(false);
+              if (res === 'latest') flash(`Tienes la última versión (${__APP_VERSION__}) ✔`);
+              else if (res === 'offline') flash('No se ha podido comprobar: revisa la conexión.');
             }}
           >
-            Comprobar
+            {checking ? 'Buscando…' : 'Comprobar'}
           </button>
         </Row>
         <Row title="Versión">

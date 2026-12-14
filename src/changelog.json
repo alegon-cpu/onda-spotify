@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.0.2",
+    "notes": [
+      "«Buscar actualizaciones» ya funciona en el móvil: mira la versión publicada y saca el aviso al momento",
+      "Al actualizar en la app del móvil se baja la versión nueva entera, sin quedarse con trozos de la anterior"
+    ]
+  },
+  {
     "version": "2.0.1",
     "notes": [
       "Amigos: nuevo apartado «Te siguen», con aviso cuando alguien te añade y botón para seguirle tú también",

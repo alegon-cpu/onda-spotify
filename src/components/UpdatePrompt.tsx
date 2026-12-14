@@ -29,17 +29,43 @@ const useSW = 'serviceWorker' in navigator && !(isNativeApp && isAndroid);
  * Mira /version.json (la versión publicada) al abrir, cada 5 min y al volver a la app. Igual en
  * PC, móvil y web, así que no depende de que el service worker se entere a tiempo.
  */
-function useNewRelease() {
+/** Lo publicado ahora mismo, sin pasar por ninguna caché. null = sin conexión. */
+async function fetchRelease(): Promise<Release | null> {
+  try {
+    const r = (await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' }).then((x) => x.json())) as Release;
+    return r?.version ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+const FOUND = 'onda:update-found';
+/**
+ * «Buscar actualizaciones» de Ajustes: mira la versión publicada y, si es más nueva, saca el aviso
+ * al momento (aunque antes se hubiera pulsado «En 10 minutos»).
+ */
+export async function checkForUpdate(): Promise<'new' | 'latest' | 'offline'> {
+  const r = await fetchRelease();
+  if (!r) return 'offline';
+  if (!newer(r.version, __APP_VERSION__)) return 'latest';
+  window.dispatchEvent(new CustomEvent<Release>(FOUND, { detail: r }));
+  return 'new';
+}
+
+function useNewRelease(onFound: () => void) {
   const [rel, setRel] = useState<Release | null>(null);
+  const foundRef = useRef(onFound);
+  foundRef.current = onFound;
   useEffect(() => {
     const check = async () => {
-      try {
-        const r = (await fetch('/version.json', { cache: 'no-store' }).then((x) => x.json())) as Release;
-        if (r?.version && newer(r.version, __APP_VERSION__)) setRel(r);
-      } catch {
-        /* sin conexión */
-      }
+      const r = await fetchRelease();
+      if (r && newer(r.version, __APP_VERSION__)) setRel(r);
     };
+    const onManual = (e: Event) => {
+      setRel((e as CustomEvent<Release>).detail);
+      foundRef.current();
+    };
+    window.addEventListener(FOUND, onManual);
     const first = window.setTimeout(check, 15_000);
     // en segundo plano no se mira (con la pantalla apagada no hace falta); al volver, sí
     const iv = window.setInterval(() => !appHidden() && void check(), 5 * 60 * 1000);
@@ -51,6 +77,7 @@ function useNewRelease() {
       window.clearInterval(iv);
       offVis();
       window.removeEventListener('focus', onVis);
+      window.removeEventListener(FOUND, onManual);
     };
   }, []);
   return rel;
@@ -89,8 +116,21 @@ async function applyUpdate() {
     } catch {
       /* se recarga igualmente */
     }
+    location.reload();
+    return;
   }
-  location.reload();
+  // Sin service worker (app de Android): se pide la página con una dirección nueva para que el
+  // WebView no reutilice nada guardado de la versión anterior.
+  const u = new URL(location.href);
+  u.searchParams.set('upd', String(Date.now()));
+  location.replace(u.toString());
+}
+
+/** Quita el ?upd= que deja la actualización, para que no se quede en la dirección. */
+if (new URL(location.href).searchParams.has('upd')) {
+  const u = new URL(location.href);
+  u.searchParams.delete('upd');
+  history.replaceState(history.state, '', u.toString());
 }
 
 /** Registra el service worker (caché sin conexión de la web y de la app de PC). */
@@ -109,8 +149,8 @@ function useRegister() {
 export function UpdatePrompt() {
   useRegister();
   const { state, controls } = usePlayerCtx();
-  const rel = useNewRelease();
   const [later, setLater] = useState(0);
+  const rel = useNewRelease(() => setLater(0));
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(WAIT_S);
   const [, tick] = useState(0);
