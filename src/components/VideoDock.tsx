@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { settingsStore, useStore } from '../lib/store';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { Art } from './Art';
+import { appHidden } from '../lib/visibility';
 
 /**
  * El reproductor de YouTube vive en UN solo contenedor fijo (moverlo en el DOM lo reiniciaría).
@@ -70,7 +71,8 @@ export function VideoDock({ active, hostId }: { active: boolean; hostId: string 
     listeners.add(update);
     window.addEventListener('resize', update);
     window.addEventListener('scroll', update, true);
-    const iv = window.setInterval(update, 800); // por si una animación mueve el hueco
+    // por si una animación mueve el hueco (en segundo plano, nada: no se ve)
+    const iv = window.setInterval(() => !appHidden() && update(), 800);
     update();
     return () => {
       listeners.delete(update);

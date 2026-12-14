@@ -17,6 +17,7 @@ import { Visualizer, Eq } from './Visualizer';
 import { TrackMenu } from './TrackRow';
 import { Art } from './Art';
 import { knownArt } from '../lib/artwork';
+import { VersionsSheet } from './Versions';
 
 function useTrackColor(t: Track | null) {
   const [c, setC] = useState('#2a1f4a');
@@ -172,6 +173,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
   const { go } = useRouter();
   const [tab, setTab] = useState<'np' | 'lyrics' | 'queue' | 'about'>('np');
   const [menu, setMenu] = useState(false);
+  const [versions, setVersions] = useState(false);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -227,7 +229,16 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
 
         {tab === 'np' && (
           <>
-            <Visualizer bars={isMobile ? 48 : 96} height={isMobile ? 150 : 280} hero className="np-viz" />
+            {isMobile ? (
+              // En el móvil, unas barras que se mueven solo con CSS (casi no gastan): el visualizador grande, solo en PC
+              <div className={`np-pulse ${state.isPlaying ? 'on' : ''}`} aria-hidden="true">
+                {Array.from({ length: 28 }, (_, i) => (
+                  <i key={i} />
+                ))}
+              </div>
+            ) : (
+              <Visualizer bars={96} height={280} hero className="np-viz" />
+            )}
             <div className="np-meta">
               <div className="np-titles">
                 <h2>{t.title}</h2>
@@ -264,6 +275,9 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
                   💿 {t.album}
                 </button>
               )}
+              <button className="chip" onClick={() => setVersions(true)} title="Si no suena la canción de verdad, elige otra versión">
+                🔁 Cambiar versión
+              </button>
             </div>
           </>
         )}
@@ -278,6 +292,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {menu && <TrackMenu t={t} onClose={() => setMenu(false)} />}
+      {versions && <VersionsSheet onClose={() => setVersions(false)} />}
     </div>
   );
 }

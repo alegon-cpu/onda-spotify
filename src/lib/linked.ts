@@ -4,6 +4,7 @@
 import { detectSource, importFrom, srcKey } from "./importer";
 import { createStore, playlistsStore } from "./store";
 import { trackKey, type LinkSource, type Playlist, type Track } from "./types";
+import { appHidden } from "./visibility";
 
 /** Cada cuánto se mira la original (YouTube gasta cupo: menos a menudo). */
 const EVERY = {
@@ -162,7 +163,7 @@ let timer = 0;
 export function startLinkedRefresh() {
   if (timer) return () => {};
   const round = async () => {
-    if (document.hidden) return;
+    if (appHidden()) return;
     for (const p of playlistsStore.get())
       if (p.link && due(p)) await refreshPlaylist(p.id);
   };

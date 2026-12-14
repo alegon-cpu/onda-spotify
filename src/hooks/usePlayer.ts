@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { library, settingsStore } from '../lib/store';
-import { knownVideo, nextCandidate, resolveTrack } from '../lib/youtube';
+import { knownVideo, markBlocked, nextCandidate, pinnedVideo, pinVideo, resolveTrack, unpin } from '../lib/youtube';
 import { radioFor } from '../lib/recs';
 import { catalog } from '../lib/deezer';
 import { trackKey, type Track } from '../lib/types';
 import { appAtLeast, isAndroid, isDesktopApp, isNativeApp } from '../lib/device';
-import { appHidden } from '../lib/visibility';
+import { appHidden, onVisibility } from '../lib/visibility';
 import { loadYouTubeApi, YT_STATE, type YTPlayer } from '../lib/ytPlayer';
 
 /**
@@ -13,7 +13,7 @@ import { loadYouTubeApi, YT_STATE, type YTPlayer } from '../lib/ytPlayer';
  * favoritos o la cola pueden llevar un vídeo de una búsqueda antigua (a veces equivocado): vale
  * el de la búsqueda actual, que si ya está hecha sale al momento y sin gastar nada.
  */
-const needsVideo = (t: Track) => !t.id || (!!t.dz && knownVideo(t) !== t.id);
+const needsVideo = (t: Track) => !t.id || ((!!t.dz || !!pinnedVideo(t)) && knownVideo(t) !== t.id);
 
 const COUNT_AFTER_MS = 30_000; // una escucha cuenta a partir de 30 s
 /**
@@ -96,6 +96,8 @@ export function usePlayer(hostId: string) {
   const resumeAt = useRef<number | null>(saved ? saved.pos : null);
   /** vídeo que ya se reintentó tras un fallo puntual (error 5) */
   const retried = useRef("");
+  /** Última "Cambiar versión": para volver a la de antes si la nueva no se deja poner. */
+  const picked = useRef<{ key: string; from: string; to: string; at: number; prevPin: string } | null>(null);
   const [isPlaying, setPlaying] = useState(false);
   const [durationMs, setDur] = useState(() => (saved ? saved.queue[saved.index].durationMs : 0));
   const [volume, setVol] = useState(() => Math.min(MAX_VOLUME, Number(localStorage.getItem('onda.volume') ?? 80)));
@@ -126,6 +128,23 @@ export function usePlayer(hostId: string) {
     },
     [hostId],
   );
+  /**
+   * Apps de PC y Android: con el vídeo tapado por la portada o la app en segundo plano, se pide a
+   * YouTube la calidad mínima (lo aplica el script que Onda mete en el reproductor). El audio es el mismo.
+   */
+  const sendQuality = useCallback(() => {
+    const f = document.getElementById(hostId) as HTMLIFrameElement | null;
+    const small = !settingsStore.get().showVideo || appHidden();
+    f?.contentWindow?.postMessage({ onda: 'quality', level: small ? 'small' : 'auto' }, '*');
+  }, [hostId]);
+  useEffect(() => {
+    const offVis = onVisibility(sendQuality);
+    const offSet = settingsStore.subscribe(sendQuality);
+    return () => {
+      offVis();
+      offSet();
+    };
+  }, [sendQuality]);
   const volRef = useRef(volume);
   volRef.current = volume;
 
@@ -315,11 +334,13 @@ export function usePlayer(hostId: string) {
             onReady: (e) => {
               e.target.setVolume(Math.min(100, volume));
               sendBoost(volume);
+              sendQuality();
               setReady(true);
             },
             onStateChange: (e) => {
               if (e.data === YT_STATE.PLAYING) {
                 setPlaying(true);
+                sendQuality();
                 sendBoost(volRef.current);
               }
               else if (e.data === YT_STATE.PAUSED) setPlaying(false);
@@ -332,6 +353,23 @@ export function usePlayer(hostId: string) {
               if (cur && e.data === 5 && retried.current !== cur.id) {
                 retried.current = cur.id;
                 window.setTimeout(() => playerRef.current?.loadVideoById(cur.id), 800);
+                return;
+              }
+              // Versión elegida a mano que no se deja poner: vuelve la de antes, por el mismo segundo
+              const back = picked.current;
+              if (cur && back && back.key === trackKey(cur) && back.to === cur.id && (e.data === 101 || e.data === 150)) {
+                picked.current = null;
+                markBlocked(cur.id);
+                // se queda la elección de antes (si la había)
+                if (back.prevPin) pinVideo(cur, back.prevPin);
+                else unpin(cur, cur.id);
+                const fixed = { ...cur, id: back.from };
+                const i = s.current.index;
+                s.current.queue = s.current.queue.map((x, k) => (k === i ? fixed : x));
+                setQueue(s.current.queue);
+                playerRef.current?.loadVideoById(back.from, back.at);
+                setError('Esa versión no deja ponerse fuera de YouTube. Sigue la de antes; prueba otra.');
+                window.setTimeout(() => setError(null), 5000);
                 return;
               }
               if (cur && (e.data === 101 || e.data === 150 || e.data === 100 || e.data === 5)) {
@@ -472,6 +510,31 @@ export function usePlayer(hostId: string) {
       p.seekTo(t / 1000, true);
     },
     jumpTo: (i: number) => void go(i),
+    /** "Cambiar versión": pone otro vídeo para la canción que suena (por el mismo segundo) y lo recuerda. */
+    pickVersion: (id: string) => {
+      const i = s.current.index;
+      const cur = s.current.queue[i];
+      if (!cur || cur.id === id) return;
+      const prevPin = pinnedVideo(cur);
+      pinVideo(cur, id);
+      let at0 = 0;
+      try {
+        at0 = playerRef.current?.getCurrentTime() ?? 0;
+      } catch {
+        /* sin cargar */
+      }
+      picked.current = { key: trackKey(cur), from: cur.id, to: id, at: at0, prevPin };
+      const fixed = { ...cur, id, thumb: cur.thumb || `https://i.ytimg.com/vi/${id}/mqdefault.jpg` };
+      s.current.queue = s.current.queue.map((x, k) => (k === i ? fixed : x));
+      setQueue(s.current.queue);
+      let at = 0;
+      try {
+        at = playerRef.current?.getCurrentTime() ?? 0;
+      } catch {
+        /* sin cargar */
+      }
+      playerRef.current?.loadVideoById(id, at);
+    },
     /** Segundo exacto de la canción (aunque la app esté minimizada y la barra no se mueva). */
     timeMs: () => {
       try {

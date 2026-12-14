@@ -11,6 +11,7 @@
 import type { Firestore, Unsubscribe } from 'firebase/firestore';
 import { favoritesStore, playlistsStore, playsStore, savedAlbumsStore, savedArtistsStore, settingsStore } from './store';
 import { trackKey, type Play, type Playlist, type Settings, type Track } from './types';
+import { appHidden, onVisibility } from './visibility';
 
 type FS = typeof import('firebase/firestore');
 type Part = 'favorites' | 'playlists' | 'plays' | 'artists' | 'albums' | 'settings' | 'prefs';
@@ -184,9 +185,31 @@ async function upload(part: Part) {
   }
 }
 
+/**
+ * El historial de escuchas es grande (hasta ~700 KB) y cambia cada vez que suena algo: se sube
+ * como mucho cada 10 minutos (sin reiniciar la espera) y al salir de la app. Lo demás, a los 2,5 s.
+ */
+const PLAYS_EVERY = 10 * 60_000;
 function scheduleUpload(part: Part, ms = 2500) {
-  clearTimeout(timers.get(part));
-  timers.set(part, window.setTimeout(() => void upload(part), ms));
+  if (part === 'plays') {
+    if (timers.has(part)) return;
+    ms = PLAYS_EVERY;
+  } else clearTimeout(timers.get(part));
+  timers.set(
+    part,
+    window.setTimeout(() => {
+      timers.delete(part);
+      void upload(part);
+    }, ms),
+  );
+}
+/** Sube ya lo que esté esperando (al salir o esconder la app). */
+function flushPending() {
+  for (const [part, t] of timers) {
+    clearTimeout(t);
+    void upload(part);
+  }
+  timers.clear();
 }
 
 async function readRemote(part: Part, n: number): Promise<unknown> {
@@ -268,8 +291,13 @@ export function startSync(db: Firestore, fs: FS, uid: string) {
     saveMeta();
     void upload('prefs');
   };
-  const onVis = () => document.visibilityState === 'hidden' && flushPrefs();
-  document.addEventListener('visibilitychange', onVis);
+  const onVis = () => {
+    if (!appHidden()) return;
+    flushPrefs();
+    flushPending();
+  };
+  const offVis = onVisibility(onVis);
+  window.addEventListener('pagehide', flushPending);
   // Al cambiar aleatorio o repetir se guarda enseguida
   let prefTimer = 0;
   const onPrefs = () => {
@@ -283,7 +311,8 @@ export function startSync(db: Firestore, fs: FS, uid: string) {
   });
   const iv = window.setInterval(flushPrefs, 60_000);
   stops.push(() => {
-    document.removeEventListener('visibilitychange', onVis);
+    offVis();
+    window.removeEventListener('pagehide', flushPending);
     window.clearInterval(iv);
   });
 }
@@ -291,11 +320,7 @@ export function startSync(db: Firestore, fs: FS, uid: string) {
 /** Deja de sincronizar (al cerrar sesión). Lo que hay en el aparato se queda. */
 export function stopSync() {
   // Antes de parar, sube lo pendiente
-  for (const [part, t] of timers) {
-    clearTimeout(t);
-    void upload(part);
-  }
-  timers.clear();
+  flushPending();
   stops.forEach((s) => s());
   stops = [];
   ctx = null;

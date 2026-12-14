@@ -5,7 +5,16 @@ import { onNativeBackground } from './nativeMedia';
 
 let desktopHidden = false;
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
+/**
+ * Con la app en segundo plano (o la pantalla apagada) se pone la clase "bg" en <html>: el CSS
+ * congela todas las animaciones y encoge el vídeo. En la app de Android la página sigue
+ * "visible" para que la música no se corte, así que document.hidden no basta.
+ */
+const mark = () => document.documentElement.classList.toggle('bg', document.hidden || desktopHidden);
+const notify = () => {
+  mark();
+  listeners.forEach((l) => l());
+};
 
 desktop?.onHidden?.((h) => {
   desktopHidden = h;

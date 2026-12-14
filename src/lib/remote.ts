@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 import type { Firestore } from 'firebase/firestore';
 import type { Track } from './types';
 import { isAndroid, isDesktopApp, isIOS, isMobile } from './device';
+import { appHidden, onVisibility } from './visibility';
 
 type FS = typeof import('firebase/firestore');
 
@@ -138,9 +139,11 @@ export function startRemote(db: Firestore, fs: FS, uid: string) {
   lastReport = '';
   void writeDevice();
 
-  // Los otros aparatos
-  stops.push(
-    fs.onSnapshot(
+  // Los otros aparatos (solo con la app a la vista: en segundo plano no hace falta la lista)
+  let unsubDevices: (() => void) | null = null;
+  const watchDevices = () => {
+    if (unsubDevices) return;
+    unsubDevices = fs.onSnapshot(
       fs.collection(db, 'users', uid, 'devices'),
       (snap) => {
         const now = Date.now();
@@ -151,8 +154,20 @@ export function startRemote(db: Firestore, fs: FS, uid: string) {
         set({ devices: list, target: st.target && list.some((d) => d.id === st.target) ? st.target : null });
       },
       (e) => console.warn('Onda Connect', e),
-    ),
-  );
+    );
+  };
+  const syncDevicesWatch = () => {
+    if (!appHidden()) return watchDevices();
+    unsubDevices?.();
+    unsubDevices = null;
+  };
+  syncDevicesWatch();
+  const offDevices = onVisibility(syncDevicesWatch);
+  stops.push(() => {
+    offDevices();
+    unsubDevices?.();
+    unsubDevices = null;
+  });
 
   // Órdenes para este aparato
   let lastN = -1;
@@ -177,13 +192,14 @@ export function startRemote(db: Firestore, fs: FS, uid: string) {
     ),
   );
 
-  // Señal de vida cada minuto (y al volver a la app) para salir como encendido
-  const iv = window.setInterval(() => void writeDevice(), HEARTBEAT_MS);
-  const onVis = () => !document.hidden && void writeDevice();
-  document.addEventListener('visibilitychange', onVis);
+  // Señal de vida cada minuto (y al volver a la app) para salir como encendido. En segundo plano
+  // solo si está sonando: así se puede seguir mandando música al móvil bloqueado desde el PC.
+  const iv = window.setInterval(() => (!appHidden() || pending?.playing) && void writeDevice(), HEARTBEAT_MS);
+  const onVis = () => !appHidden() && void writeDevice();
+  const offVis = onVisibility(onVis);
   stops.push(() => {
     window.clearInterval(iv);
-    document.removeEventListener('visibilitychange', onVis);
+    offVis();
   });
   // Al cerrar: se marca como apagado
   const onHide = () => {

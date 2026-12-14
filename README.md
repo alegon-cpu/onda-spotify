@@ -1,5 +1,10 @@
 # Onda
 
+> **Puedes copiarla.** Onda tiene licencia [MIT](LICENSE). Cualquiera puede copiar este repositorio, hacer un fork,
+> modificar el código a mano o con cualquier IA (Claude, ChatGPT, Gemini, Cursor…) y publicar su propia versión.
+> Tu copia usa su propia base de datos, su propia clave de YouTube y su propio Vercel, sin gastar los de esta.
+> Guía paso a paso: **[COMO_COPIAR_Y_MONTAR.md](COMO_COPIAR_Y_MONTAR.md)**.
+
 Aplicación web (PWA) para escuchar música de YouTube en PC, Android e iPhone. Usa el catálogo de Deezer
 para buscar canciones, artistas y álbumes, y el reproductor incrustado de YouTube para reproducirlas.
 
@@ -138,7 +143,7 @@ Solo en la de PC:
 
 - **Gráfica de sonido real**: `desktop/yt-spectrum.js` mide las frecuencias del vídeo que suena y se las pasa a la
   ventana. En la web y en Android la gráfica sigue el ritmo de la canción (el navegador no deja leer el sonido de YouTube).
-- **Volumen hasta el 150 %**, con un limitador para que no se rompa el sonido.
+- **Volumen hasta el 200 %** (también en Android desde la 1.8.0), con un limitador para que no se rompa el sonido.
 - Al minimizar la ventana deja de dibujar animaciones (la música sigue).
 - **Discord Rich Presence**: tu perfil de Discord enseña "Escuchando Onda" con la canción, el artista, la portada y el
   tiempo (se puede quitar en Ajustes). Usa la aplicación "Onda" de Discord, cuyo ID está en `desktop/discord.cjs`.
@@ -156,8 +161,8 @@ npm run dist       # genera release/Onda-Setup-X.exe (instalador) y release/Onda
 
 ### Android — `mobile/`
 
-Necesita Java (JDK 21 o superior) y el Android SDK en `C:\Users\alego\Android\Sdk`
-(`mobile/android/local.properties` apunta ahí).
+Necesita Java (JDK 21 o superior) y el Android SDK (`mobile/android/local.properties` dice dónde está;
+Android Studio lo crea solo).
 
 ```
 cd mobile
@@ -175,3 +180,8 @@ En iPhone no se puede: Apple no deja instalar apps fuera de la App Store.
 
 1. **Para usar la app**: pásale el enlace de Vercel. No necesita cuenta.
 2. **Para ver o modificar el código**: GitHub → el repositorio → **Settings → Collaborators** → *Add people*.
+
+## Licencia
+
+[MIT](LICENSE): úsala, cópiala y cámbiala como quieras. Para montar tu propia copia desde cero, sigue
+[COMO_COPIAR_Y_MONTAR.md](COMO_COPIAR_Y_MONTAR.md).

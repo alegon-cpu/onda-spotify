@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.9.0",
+    "notes": [
+      "Gasta mucha menos batería en el móvil: con la pantalla apagada solo sigue la música",
+      "Botón «Cambiar versión» en Reproduciendo, por si suena una versión de fans, doblada o un cover",
+      "Elige mejor la canción original (duración exacta y fuera doblajes y versiones de fans)",
+      "El móvil va más ligero: sin desenfoques ni luces que laten",
+      "Menos datos: el vídeo tapado por la portada va en calidad mínima y el historial se guarda cada 10 minutos"
+    ]
+  },
+  {
     "version": "1.8.2",
     "notes": ["Crear, renombrar y enlazar listas vuelve a funcionar en la app de PC"]
   },

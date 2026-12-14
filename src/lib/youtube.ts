@@ -34,7 +34,7 @@ export function parseIsoDuration(iso: string) {
   return ((+(m[1] ?? 0) * 60 + +(m[2] ?? 0)) * 60 + +(m[3] ?? 0)) * 1000;
 }
 
-const decode = (s: string) => {
+export const decode = (s: string) => {
   const t = document.createElement('textarea');
   t.innerHTML = s;
   return t.value;
@@ -129,8 +129,10 @@ export async function searchTracks(q: string): Promise<Track[]> {
 
 // ---------------- Canciones del catálogo → vídeo de YouTube ----------------
 
-// v4: se vuelven a buscar todas (antes una canción podía quedarse con otra del mismo canal)
-const RESOLVED_KEY = 'onda.resolved4';
+// v5: se vuelven a buscar todas (antes ganaban a veces versiones de fans, doblajes o covers)
+const RESOLVED_KEY = 'onda.resolved5';
+/** Vídeos elegidos a mano con "Cambiar versión": mandan siempre y no se borran al cambiar la búsqueda. */
+const PIN_KEY = 'onda.pinned';
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -139,7 +141,16 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9 ]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-const BAD = ['live', 'en vivo', 'directo', 'cover', 'karaoke', 'remix', '8d', 'sped up', 'slowed', 'reverb', 'instrumental', 'tutorial', 'reaction', 'nightcore', 'piano', 'acoustic', 'mashup', 'extended', ' loop', ' but ', ' edit '];
+const BAD = [
+  'live', 'en vivo', 'directo', 'cover', 'karaoke', 'remix', '8d', 'sped up', 'slowed', 'reverb', 'instrumental',
+  'tutorial', 'reaction', 'reaccion', 'nightcore', 'piano', 'acoustic', 'mashup', 'extended', ' loop', ' but ', ' edit ',
+  // versiones de fans, doblajes y comparativas (p. ej. "Ringleader" en francés dura lo mismo que la original)
+  'fan song', 'fansong', 'fanmade', 'fan made', 'fandom', 'fandub', ' dub ', 'dubbed', 'doblaje', 'parody', 'parodia',
+  'animatic', 'comparison', 'comparacion', 'split audio', ' vs ', 'version', 'versao', ' ai ', 'lofi', 'lo fi', 'bass boosted',
+  'french', 'francais', 'japanese', 'espanol', 'spanish', 'castellano', 'latino', 'italiano', 'deutsch', 'german',
+  'portugues', 'russian', 'polish', 'korean', 'chinese', 'traduccion', 'traducida', 'sub espanol', 'multilanguage',
+  'brasil', 'brazil', 'dublado', 'doblado', 'doblada', 'latam', 'mexico', 'espana', 'france', 'italia', 'japan', 'deutschland',
+];
 
 /** Título sin "(feat. …)", "[Remastered]" ni " - From …", para compararlo con el del vídeo. */
 const coreTitle = (s: string) => norm(s.replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-\s+.*$/, '')) || norm(s);
@@ -165,10 +176,48 @@ const asList = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ?
 
 /** Devuelve el id de vídeo ya conocido (sin gastar cupo) o '' */
 export function knownVideo(t: Track) {
+  const pin = pinnedVideo(t);
+  if (pin) return pin;
   const found = asList(resolvedMap()[trackKeyFor(t)])[0];
   // Canción del catálogo: vale lo que se buscó (el audio), no un vídeo guardado antes
   if (t.dz) return found || '';
   return t.id || found || '';
+}
+function pinMap(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(PIN_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+/** Si el vídeo elegido a mano para esta canción es este, se olvida. */
+export function unpin(t: Track, id: string) {
+  const m = pinMap();
+  if (m[trackKeyFor(t)] !== id) return;
+  delete m[trackKeyFor(t)];
+  localStorage.setItem(PIN_KEY, JSON.stringify(m));
+}
+/** Vídeos que no se dejan poner fuera de YouTube (para no ofrecerlos otra vez). */
+const BLOCKED_KEY = 'onda.noembed';
+const blocked = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(BLOCKED_KEY) || '[]');
+  } catch {
+    return [];
+  }
+};
+export function markBlocked(id: string) {
+  const b = blocked();
+  if (b.includes(id)) return;
+  localStorage.setItem(BLOCKED_KEY, JSON.stringify([...b, id].slice(-500)));
+}
+/** Vídeo elegido a mano para esta canción, o ''. */
+export const pinnedVideo = (t: Track) => pinMap()[trackKeyFor(t)] || '';
+/** Guarda el vídeo elegido a mano (sustituye al de la búsqueda para siempre en este aparato). */
+export function pinVideo(t: Track, id: string) {
+  const m = pinMap();
+  m[trackKeyFor(t)] = id;
+  localStorage.setItem(PIN_KEY, JSON.stringify(m));
 }
 const trackKeyFor = (t: Track) => (t.dz ? `dz:${t.dz}` : `q:${norm(t.artist)}|${norm(t.title)}`);
 
@@ -177,6 +226,8 @@ const trackKeyFor = (t: Track) => (t.dz ? `dz:${t.dz}` : `q:${norm(t.artist)}|${
  * de la misma búsqueda (sin gastar cupo), o '' si no quedan.
  */
 export function nextCandidate(t: Track, badId: string) {
+  markBlocked(badId);
+  unpin(t, badId);
   const map = resolvedMap();
   const k = trackKeyFor(t);
   const list = asList(map[k]).filter((x) => x !== badId);
@@ -193,12 +244,20 @@ interface Candidate {
   durationMs: number | null;
 }
 
+export interface Version extends Candidate {
+  score: number;
+}
+
 /** Ordena los vídeos encontrados según lo que se parecen a la canción buscada. */
 function rank(t: Track, items: Candidate[]) {
+  return rankFull(t, items).map((x) => x.id);
+}
+
+function rankFull(t: Track, items: Candidate[]): Version[] {
   const wantT = coreTitle(t.title);
   const wantA = norm(t.artist);
-  const origHasBad = BAD.filter((b) => ` ${norm(t.title)} `.includes(b));
-  return items
+  const origHasBad = BAD.filter((b) => ` ${norm(t.title)} ${wantA} `.includes(b));
+  const all = items
     .map((it, i) => {
       const title = norm(decode(it.title));
       const ch = norm(decode(it.channel));
@@ -214,25 +273,31 @@ function rank(t: Track, items: Candidate[]) {
       else if (/lyric|letra/.test(title)) score += 3;
       // Videoclips: suelen llevar intros, escenas o finales distintos
       if (/official (music )?video|music video|video ?clip|video oficial|videoclip oficial|\bmv\b|\bm\/v\b|official visualizer|short film|cortometraje/.test(title)) score -= 7;
-      for (const b of BAD) if (` ${title} `.includes(b) && !origHasBad.includes(b)) score -= 6;
+      for (const b of BAD) if (` ${title} ${ch} `.includes(b) && !origHasBad.includes(b)) score -= 6;
+      // Banderas en el título: casi siempre un doblaje a otro idioma
+      if (/\p{Regional_Indicator}{2}/u.test(it.title)) score -= 6;
+      if (/vevo$/.test(ch) || /official audio|audio oficial/.test(title)) score += 4;
       const d = it.durationMs;
       if (d === -1) score -= 20;
       else if (d != null && d > 0) {
         if (t.durationMs) {
           const diff = Math.abs(d - t.durationMs);
-          if (diff < 2500) score += 8;
-          else if (diff < 6000) score += 4;
-          else if (diff < 15000) score -= 2; // seguramente con intro o final de vídeo
+          // La duración del catálogo es la de la canción original: ±4 s es casi seguro la buena
+          if (diff <= 4000) score += 10;
+          else if (diff <= 8000) score += 1;
+          else if (diff <= 15000) score -= 6; // seguramente con intro o final de vídeo
           else if (diff > 60000) return null; // recopilatorios, bucles de 1 hora, versiones extendidas: nunca
-          else if (diff > 45000) score -= 12;
+          else if (diff > 45000) score -= 14;
+          else score -= 10;
         } else if (d > 15 * 60 * 1000) return null; // recopilatorios de una hora
       }
-      return { id: it.id, score };
+      return { ...it, score };
     })
-    .filter((x): x is { id: string; score: number } => x != null)
-    .sort((a, b) => b.score - a.score)
-    .filter((x) => x.score > -2)
-    .map((x) => x.id);
+    .filter((x): x is Version => x != null)
+    .sort((a, b) => b.score - a.score);
+  const good = all.filter((x) => x.score > -2);
+  // Si ninguna convence, mejor la menos mala que nada
+  return good.length ? good : all.slice(0, 3);
 }
 
 /** Búsqueda rápida y sin cupo, con la función /api/yt de Onda. */
@@ -273,15 +338,41 @@ async function officialSearch(t: Track): Promise<Candidate[]> {
   return items;
 }
 
+/** Las dos búsquedas rápidas juntas y sin repetidos. */
+async function searchBoth(t: Track): Promise<Candidate[]> {
+  // "audio" hace que YouTube saque primero la canción (Topic / audio oficial) que el videoclip
+  const [a, b] = await Promise.all([quickSearch(`${t.artist} ${t.title} audio`), quickSearch(`${t.artist} ${t.title}`)]);
+  const seen = new Set<string>();
+  return [...a, ...b].filter((x) => !seen.has(x.id) && seen.add(x.id));
+}
+
+/** Las mejores versiones encontradas para una canción (para "Cambiar versión"). */
+export async function versionsFor(t: Track, n = 5): Promise<Version[]> {
+  let all = await searchBoth(t);
+  // YouTube a veces devuelve la página sin resultados: un segundo intento suele bastar
+  if (!all.length) {
+    await new Promise((r) => setTimeout(r, 800));
+    all = await searchBoth(t);
+  }
+  const no = new Set(blocked());
+  all = all.filter((x) => !no.has(x.id));
+  const list = rankFull(t, all);
+  if (list.length >= n) return list.slice(0, n);
+  // pocas buenas: se completan con el resto, aunque puntúen menos
+  // (solo la misma canción: nunca otra del mismo artista)
+  const want = coreTitle(t.title);
+  const rest = all
+    .filter((x) => !list.some((y) => y.id === x.id) && x.durationMs !== -1 && sameSong(want, norm(decode(x.title))))
+    .map((x) => ({ ...x, score: -99 }));
+  return [...list, ...rest].slice(0, n);
+}
+
 /** Encuentra el mejor vídeo de YouTube para una canción del catálogo. */
 export async function resolveTrack(t: Track): Promise<Track> {
   const known = knownVideo(t);
   if (known) return { ...t, id: known, thumb: t.thumb || `https://i.ytimg.com/vi/${known}/mqdefault.jpg` };
 
-  // "audio" hace que YouTube saque primero la canción (Topic / audio oficial) que el videoclip
-  const [a, b] = await Promise.all([quickSearch(`${t.artist} ${t.title} audio`), quickSearch(`${t.artist} ${t.title}`)]);
-  const seen = new Set<string>();
-  let ids = rank(t, [...a, ...b].filter((x) => !seen.has(x.id) && seen.add(x.id)));
+  let ids = rank(t, await searchBoth(t));
   if (!ids.length) ids = rank(t, await officialSearch(t));
   if (!ids.length) throw new YtError(`No encuentro "${t.title}" en YouTube.`);
   const map = resolvedMap();
@@ -335,6 +426,6 @@ let warmTimer = 0;
 export function warmTrack(t: Track) {
   window.clearTimeout(warmTimer);
   if (knownVideo(t)) return;
-  warmTimer = window.setTimeout(() => void resolveTrack(t).catch(() => {}), 250);
+  warmTimer = window.setTimeout(() => void resolveTrack(t).catch(() => {}), 400);
 }
 export const coolTrack = () => window.clearTimeout(warmTimer);

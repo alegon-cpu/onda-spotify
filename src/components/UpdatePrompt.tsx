@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { isAndroid, isNativeApp } from '../lib/device';
 import changelog from '../changelog.json';
+import { appHidden, onVisibility } from '../lib/visibility';
 
 const RESUME_KEY = 'onda.resumeAfterUpdate';
 const JUST_KEY = 'onda.justUpdated';
@@ -40,14 +41,15 @@ function useNewRelease() {
       }
     };
     const first = window.setTimeout(check, 15_000);
-    const iv = window.setInterval(check, 5 * 60 * 1000);
-    const onVis = () => !document.hidden && void check();
-    document.addEventListener('visibilitychange', onVis);
+    // en segundo plano no se mira (con la pantalla apagada no hace falta); al volver, sí
+    const iv = window.setInterval(() => !appHidden() && void check(), 5 * 60 * 1000);
+    const onVis = () => !appHidden() && void check();
+    const offVis = onVisibility(onVis);
     window.addEventListener('focus', onVis);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(iv);
-      document.removeEventListener('visibilitychange', onVis);
+      offVis();
       window.removeEventListener('focus', onVis);
     };
   }, []);

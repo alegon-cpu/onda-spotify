@@ -76,7 +76,48 @@
       );
     }
   }
-  setInterval(skipAd, 300);
+
+  // Sin bucles fijos: se vigila solo la clase del reproductor (cambia al empezar o acabar un anuncio
+  // o un vídeo). Mientras hay anuncio se mira cada 0,5 s por si aparece el botón de saltar.
+  var adTimer = 0;
+  function onPlayerChange() {
+    var player = document.querySelector('.html5-video-player');
+    var ad = !!player && player.classList.contains('ad-showing');
+    if (ad) {
+      skipAd();
+      if (!adTimer) adTimer = setInterval(onPlayerChange, 500);
+    } else if (adTimer) {
+      clearInterval(adTimer);
+      adTimer = 0;
+    }
+    applyQuality();
+  }
+  function watchPlayer() {
+    var player = document.querySelector('.html5-video-player');
+    if (!player) return void setTimeout(watchPlayer, 500);
+    new MutationObserver(onPlayerChange).observe(player, { attributes: true, attributeFilter: ['class'] });
+    onPlayerChange();
+  }
+  watchPlayer();
+
+  // 2b) Calidad mínima cuando el vídeo no se ve (tapado por la portada o con la app en segundo
+  // plano): Onda lo pide con postMessage. Ahorra datos, batería y CPU; el audio no cambia.
+  var wantSmall = false;
+  function applyQuality() {
+    var mp = document.getElementById('movie_player');
+    if (!mp || typeof mp.setPlaybackQualityRange !== 'function') return;
+    try {
+      var q = mp.getPlaybackQuality ? mp.getPlaybackQuality() : '';
+      if (wantSmall && q !== 'tiny' && q !== 'small') mp.setPlaybackQualityRange('tiny', 'small');
+      else if (!wantSmall && (q === 'tiny' || q === 'small')) mp.setPlaybackQualityRange('auto', 'auto');
+    } catch (e) {}
+  }
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.onda !== 'quality') return;
+    wantSmall = d.level === 'small';
+    applyQuality();
+  });
 
   // 3) Ocultar huecos de anuncios que queden en pantalla.
   var css =
