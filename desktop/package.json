@@ -1,7 +1,7 @@
 {
   "name": "onda-desktop",
   "productName": "Onda",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "private": true,
   "description": "Onda para PC",
   "main": "main.cjs",

@@ -134,7 +134,7 @@ export async function searchTracks(q: string): Promise<Track[]> {
 // ---------------- Canciones del catálogo → vídeo de YouTube ----------------
 
 // v5: se vuelven a buscar todas (antes ganaban a veces versiones de fans, doblajes o covers)
-const RESOLVED_KEY = 'onda.resolved5';
+const RESOLVED_KEY = 'onda.resolved6';
 /** Vídeos elegidos a mano con "Cambiar versión": mandan siempre y no se borran al cambiar la búsqueda. */
 const PIN_KEY = 'onda.pinned';
 const norm = (s: string) =>
@@ -147,7 +147,7 @@ const norm = (s: string) =>
     .trim();
 const BAD = [
   'live', 'en vivo', 'directo', 'cover', 'karaoke', 'remix', '8d', 'sped up', 'slowed', 'reverb', 'instrumental',
-  'tutorial', 'reaction', 'reaccion', 'nightcore', 'piano', 'acoustic', 'mashup', 'extended', ' loop', ' but ', ' edit ',
+  'tutorial', ' sing ', ' sings ', 'reaction', 'reaccion', 'nightcore', 'piano', 'acoustic', 'mashup', 'extended', ' loop', ' but ', ' edit ',
   // versiones de fans, doblajes y comparativas (p. ej. "Ringleader" en francés dura lo mismo que la original)
   'fan song', 'fansong', 'fanmade', 'fan made', 'fandom', 'fandub', ' dub ', 'dubbed', 'doblaje', 'parody', 'parodia',
   'animatic', 'comparison', 'comparacion', 'split audio', ' vs ', 'version', 'versao', ' ai ', 'lofi', 'lo fi', 'bass boosted',
@@ -157,7 +157,25 @@ const BAD = [
 ];
 
 /** Título sin "(feat. …)", "[Remastered]" ni " - From …", para compararlo con el del vídeo. */
-const coreTitle = (s: string) => norm(s.replace(/\s*[([].*?[)\]]/g, '').replace(/\s+-\s+.*$/, '')) || norm(s);
+const coreTitle = (s: string) =>
+  norm(
+    s
+      .replace(/\s*[([【].*?[)\]】]/g, '')
+      .replace(/\s+-\s+.*$/, '')
+      // subtítulos largos tras " * ", "＊" o " ~ " (p. ej. "I'm Your Treasure Box * You have found…"):
+      // los vídeos suelen llevar otro subtítulo, a veces en japonés
+      .replace(/\s+[*＊~〜]\s+.*$/, '')
+      .replace(/\s*＊.*$/, ''),
+  ) || norm(s);
+
+/** Palabras "malas" como palabra entera o inicio de palabra: "live" no debe pillar "hololive" ni "olive". */
+const BAD_RE = new Map(
+  BAD.map((b) => {
+    const w = b.trim(); // solo letras, números y espacios: no hace falta escapar nada
+    return [b, new RegExp(`(^|\\s)${w}${b.endsWith(' ') ? '(\\s|$)' : ''}`)];
+  }),
+);
+const hasBad = (text: string, b: string) => BAD_RE.get(b)!.test(text);
 
 /** ¿El vídeo es esta canción? (están casi todas las palabras del título) */
 function sameSong(want: string, title: string) {
@@ -177,7 +195,7 @@ function sameSong(want: string, title: string) {
 const MAX_RESOLVED = 4000;
 const MAX_IDS = 6; // candidatos que se guardan por canción (por si el primero no se deja poner)
 // búsquedas de versiones anteriores de Onda: ya no se usan y ocupaban sitio
-for (const old of ['onda.resolved', 'onda.resolved2', 'onda.resolved3', 'onda.resolved4']) localStorage.removeItem(old);
+for (const old of ['onda.resolved', 'onda.resolved2', 'onda.resolved3', 'onda.resolved4', 'onda.resolved5']) localStorage.removeItem(old);
 
 function load<T>(key: string, empty: T): T {
   try {
@@ -286,7 +304,7 @@ function rank(t: Track, items: Candidate[]) {
 function rankFull(t: Track, items: Candidate[]): Version[] {
   const wantT = coreTitle(t.title);
   const wantA = norm(t.artist);
-  const origHasBad = BAD.filter((b) => ` ${norm(t.title)} ${wantA} `.includes(b));
+  const origHasBad = BAD.filter((b) => hasBad(`${norm(t.title)} ${wantA}`, b));
   const all = items
     .map((it, i) => {
       const title = norm(decode(it.title));
@@ -303,7 +321,7 @@ function rankFull(t: Track, items: Candidate[]): Version[] {
       else if (/lyric|letra/.test(title)) score += 3;
       // Videoclips: suelen llevar intros, escenas o finales distintos
       if (/official (music )?video|music video|video ?clip|video oficial|videoclip oficial|\bmv\b|\bm\/v\b|official visualizer|short film|cortometraje/.test(title)) score -= 7;
-      for (const b of BAD) if (` ${title} ${ch} `.includes(b) && !origHasBad.includes(b)) score -= 6;
+      for (const b of BAD) if (hasBad(`${title} ${ch}`, b) && !origHasBad.includes(b)) score -= 6;
       // Banderas en el título: casi siempre un doblaje a otro idioma
       if (/\p{Regional_Indicator}{2}/u.test(it.title)) score -= 6;
       if (/vevo$/.test(ch) || /official audio|audio oficial/.test(title)) score += 4;
@@ -372,8 +390,15 @@ async function officialSearch(t: Track): Promise<Candidate[]> {
 async function searchBoth(t: Track): Promise<Candidate[]> {
   // "audio" hace que YouTube saque primero la canción (Topic / audio oficial) que el videoclip
   const [a, b] = await Promise.all([quickSearch(`${t.artist} ${t.title} audio`), quickSearch(`${t.artist} ${t.title}`)]);
+  let all = [...a, ...b];
+  // Con títulos muy largos (subtítulos, japonés…) YouTube a veces no devuelve nada: se prueba con el título corto
+  const short = coreTitle(t.title);
+  if (!all.length && short && short !== norm(t.title)) {
+    const [c, d] = await Promise.all([quickSearch(`${t.artist} ${short}`), quickSearch(short)]);
+    all = [...c, ...d];
+  }
   const seen = new Set<string>();
-  return [...a, ...b].filter((x) => !seen.has(x.id) && seen.add(x.id));
+  return all.filter((x) => !seen.has(x.id) && seen.add(x.id));
 }
 
 /** Las mejores versiones encontradas para una canción (para "Cambiar versión"). */

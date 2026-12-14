@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.9.3",
+    "notes": [
+      "Arreglado: algunas canciones con subtítulo largo (como «I'm Your Treasure Box») sonaban con un vídeo que no era la original",
+      "Mejor elección del vídeo: «live» ya no confunde nombres como «hololive», y las versiones «X sings…» de fans cuentan menos",
+      "Las canciones ya guardadas se vuelven a buscar una vez para corregir fallos parecidos"
+    ]
+  },
+  {
     "version": "1.9.2",
     "notes": [
       "App de PC: menos memoria (solo las listas de bloqueo de anuncios) y sin corrector ortográfico",
