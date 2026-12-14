@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AskTextHost, askText } from './components/AskText';
 import { ConnectBar } from './components/Connect';
+import { TogetherBar, TogetherSync } from './components/Together';
 import { position, usePlayer } from './hooks/usePlayer';
 import { useConnected } from './hooks/useConnected';
 import { startLinkedRefresh } from './lib/linked';
@@ -20,14 +21,53 @@ import { InstallButton } from './components/InstallSection';
 import { ImportDialog, openImport } from './components/ImportDialog';
 import { BackIcon, GearIcon, HeartIcon, FriendsIcon, HomeFillIcon, HomeIcon, ImportIcon, LibraryIcon, PlusIcon, SearchIcon, SparkIcon } from './components/Icons';
 import { HomeView } from './views/HomeView';
-import { SearchView } from './views/SearchView';
-import { LibraryView } from './views/LibraryView';
-import { WrappedView } from './views/WrappedView';
-import { SettingsView } from './views/SettingsView';
-import { ArtistView } from './views/ArtistView';
-import { AlbumView } from './views/AlbumView';
-import { LikedView, MixView, PlaylistView } from './views/CollectionViews';
-import { FriendsView } from './views/FriendsView';
+// El resto de pantallas se cargan al abrirlas (o en un rato libre tras arrancar): Onda abre antes
+/**
+ * Si justo se ha publicado una versión nueva con la app abierta, los archivos de las pantallas
+ * antiguas ya no están en el servidor: en vez de fallar, Onda se recarga (una vez) con la nueva.
+ */
+function safe<T>(load: () => Promise<T>) {
+  return () =>
+    load().catch((e) => {
+      if (!sessionStorage.getItem('onda.chunkReload')) {
+        sessionStorage.setItem('onda.chunkReload', '1');
+        // guarda la canción y el segundo, y si sonaba, que siga sonando tras recargar
+        if (!document.documentElement.classList.contains('idle')) localStorage.setItem('onda.resumeAfterUpdate', '1');
+        window.dispatchEvent(new Event('pagehide'));
+        location.reload();
+        return new Promise<T>(() => {});
+      }
+      throw e;
+    });
+}
+const raw = {
+  search: () => import('./views/SearchView'),
+  library: () => import('./views/LibraryView'),
+  wrapped: () => import('./views/WrappedView'),
+  settings: () => import('./views/SettingsView'),
+  artist: () => import('./views/ArtistView'),
+  album: () => import('./views/AlbumView'),
+  collections: () => import('./views/CollectionViews'),
+  friends: () => import('./views/FriendsView'),
+};
+// al abrir una pantalla, con recarga si hace falta; la precarga de fondo nunca recarga
+const views = Object.fromEntries(Object.entries(raw).map(([k, f]) => [k, safe(f as () => Promise<unknown>)])) as unknown as typeof raw;
+// si se ha cargado bien, la próxima vez se puede volver a recargar
+window.setTimeout(() => sessionStorage.removeItem('onda.chunkReload'), 30_000);
+const SearchView = lazy(() => views.search().then((m) => ({ default: m.SearchView })));
+const LibraryView = lazy(() => views.library().then((m) => ({ default: m.LibraryView })));
+const WrappedView = lazy(() => views.wrapped().then((m) => ({ default: m.WrappedView })));
+const SettingsView = lazy(() => views.settings().then((m) => ({ default: m.SettingsView })));
+const ArtistView = lazy(() => views.artist().then((m) => ({ default: m.ArtistView })));
+const AlbumView = lazy(() => views.album().then((m) => ({ default: m.AlbumView })));
+const LikedView = lazy(() => views.collections().then((m) => ({ default: m.LikedView })));
+const MixView = lazy(() => views.collections().then((m) => ({ default: m.MixView })));
+const PlaylistView = lazy(() => views.collections().then((m) => ({ default: m.PlaylistView })));
+const FriendsView = lazy(() => views.friends().then((m) => ({ default: m.FriendsView })));
+// Precarga en segundo plano cuando la app ya se ve, para que luego cambiar de pantalla sea inmediato
+const idle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 8000 }) : setTimeout(fn, 4000));
+idle(() => Object.values(raw).forEach((v) => void v().catch(() => {})));
+
 import { shareNowPlaying, useAccount } from './lib/cloud';
 import { Avatar } from './components/Account';
 import { Art } from './components/Art';
@@ -113,7 +153,7 @@ export default function App() {
 
   // Tema
   useEffect(() => {
-    const { a, b } = accentOf(settings.accent);
+    const { a, b } = accentOf(settings.accent, settings.customAccent);
     const r = document.documentElement;
     r.style.setProperty('--accent', a);
     r.style.setProperty('--accent-2', b);
@@ -121,7 +161,20 @@ export default function App() {
     r.classList.toggle('calm', settings.reduceMotion);
     r.classList.toggle('lite', isMobile || lowBattery);
     r.classList.toggle('desktop-app', isDesktopApp);
-  }, [settings.accent, settings.compact, settings.reduceMotion, lowBattery]);
+  }, [settings.accent, settings.customAccent, settings.compact, settings.reduceMotion, lowBattery]);
+
+  // Tema claro u oscuro (o el del sistema, y cambia solo si lo cambias en el sistema)
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const apply = () => {
+      const light = settings.theme === 'light' || (settings.theme === 'system' && mq.matches);
+      document.documentElement.classList.toggle('light', light);
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#f5f3fa' : '#120f22');
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [settings.theme]);
 
   // Sin música, el fondo se queda quieto: si no, la tarjeta gráfica redibuja sin parar sin que pase nada
   const playingNow = player.state.isPlaying;
@@ -280,6 +333,7 @@ export default function App() {
               </p>
             )}
             <div className="view" key={JSON.stringify(route)}>
+              <Suspense fallback={<div className="view-loading" aria-busy="true" />}>
               {route.name === 'home' && <HomeView />}
               {route.name === 'search' && <SearchView />}
               {route.name === 'library' && <LibraryView />}
@@ -291,6 +345,7 @@ export default function App() {
               {route.name === 'playlist' && <PlaylistView id={route.id} />}
               {route.name === 'liked' && <LikedView />}
               {route.name === 'friends' && <FriendsView />}
+              </Suspense>
             </div>
           </main>
 
@@ -303,6 +358,8 @@ export default function App() {
           )}
 
           <ConnectBar />
+          <TogetherSync />
+          <TogetherBar />
           <PlayerBar onOpen={() => setFull(true)} panelOpen={showPanel} onTogglePanel={togglePanel} />
 
           {/* Menú inferior (móvil) */}

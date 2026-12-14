@@ -8,13 +8,14 @@
 // - Si en este aparato no has cambiado nada desde la última vez, manda lo de la cuenta.
 // - Si has cambiado cosas aquí y también en otro aparato, se juntan (no se pierde ninguna canción).
 // - El historial de escuchas siempre se junta.
+import { pinsStore } from './youtube';
 import type { Firestore, Unsubscribe } from 'firebase/firestore';
 import { favoritesStore, playlistsStore, playsStore, savedAlbumsStore, savedArtistsStore, settingsStore } from './store';
 import { trackKey, type Play, type Playlist, type Settings, type Track } from './types';
 import { appHidden, onVisibility } from './visibility';
 
 type FS = typeof import('firebase/firestore');
-type Part = 'favorites' | 'playlists' | 'plays' | 'artists' | 'albums' | 'settings' | 'prefs';
+type Part = 'favorites' | 'playlists' | 'plays' | 'artists' | 'albums' | 'settings' | 'prefs' | 'pins';
 
 interface Store<T> {
   get(): T;
@@ -116,6 +117,12 @@ const DEFS: Record<Part, Def<any>> = {
   } satisfies Def<Settings>,
   prefs: {
     store: prefsStore,
+    merge: (r: Record<string, string>, l: Record<string, string>) => ({ ...r, ...l }),
+    empty: (v: Record<string, string>) => !Object.keys(v).length,
+  } satisfies Def<Record<string, string>>,
+  // versiones elegidas con «Cambiar versión»: las mismas en el PC y en el móvil
+  pins: {
+    store: pinsStore,
     merge: (r: Record<string, string>, l: Record<string, string>) => ({ ...r, ...l }),
     empty: (v: Record<string, string>) => !Object.keys(v).length,
   } satisfies Def<Record<string, string>>,

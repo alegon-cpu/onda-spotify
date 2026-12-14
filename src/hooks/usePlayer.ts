@@ -6,6 +6,7 @@ import { catalog } from '../lib/deezer';
 import { trackKey, type Track } from '../lib/types';
 import { appAtLeast, isAndroid, isDesktopApp, isNativeApp } from '../lib/device';
 import { appHidden, onVisibility } from '../lib/visibility';
+import { onDataSaverChange, savingData } from '../lib/dataSaver';
 import { loadYouTubeApi, YT_STATE, type YTPlayer } from '../lib/ytPlayer';
 
 /**
@@ -134,12 +135,14 @@ export function usePlayer(hostId: string) {
    */
   const sendQuality = useCallback(() => {
     const f = document.getElementById(hostId) as HTMLIFrameElement | null;
-    const small = !settingsStore.get().showVideo || appHidden();
+    const small = !settingsStore.get().showVideo || appHidden() || savingData();
     f?.contentWindow?.postMessage({ onda: 'quality', level: small ? 'small' : 'auto' }, '*');
+    // App de PC: igualar el volumen entre canciones (lo hace el script de sonido del reproductor)
+    f?.contentWindow?.postMessage({ onda: 'normalize', on: settingsStore.get().normalize !== false }, '*');
   }, [hostId]);
   useEffect(() => {
     const offVis = onVisibility(sendQuality);
-    const offSet = settingsStore.subscribe(sendQuality);
+    const offSet = onDataSaverChange(sendQuality);
     return () => {
       offVis();
       offSet();
@@ -150,7 +153,7 @@ export function usePlayer(hostId: string) {
 
   /** Busca por adelantado el vídeo de las siguientes canciones, para que empiecen al momento. */
   const prefetch = useCallback((q: Track[], i: number) => {
-    for (const k of [i + 1, i + 2]) {
+    for (const k of savingData() ? [i + 1] : [i + 1, i + 2]) {
       const t = q[k];
       if (!t || !needsVideo(t)) continue;
       const key = trackKey(t);

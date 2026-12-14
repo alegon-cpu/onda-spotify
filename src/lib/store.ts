@@ -53,6 +53,10 @@ export const settingsStore = createStore<Settings>('onda.settings', {
   discord: true,
   showVideo: false,
   panelView: 'queue',
+  dataSaver: 'auto',
+  normalize: true,
+  theme: 'dark',
+  customAccent: '#a99bff',
 });
 export const updateSettings = (p: Partial<Settings>) => settingsStore.set((s) => ({ ...s, ...p }));
 

@@ -101,10 +101,20 @@ async function boot() {
     if (!u) {
       void import('./sync').then((s) => s.stopSync());
       void import('./remote').then((r) => r.stopRemote());
+      void import('./youtube').then((y) => y.setCommunity(null));
       return setAccount({ status: 'out', user: null, profile: null });
     }
     void import('./sync').then((s) => s.startSync(db, m.fs, u.uid));
     void import('./remote').then((r) => r.startRemote(db, m.fs, u.uid));
+    void import('./youtube').then((y) =>
+      y.setCommunity({
+        get: async (k) => {
+          const snap = await m.fs.getDoc(m.fs.doc(db, 'picks', k));
+          return snap.exists() ? (snap.data() as Record<string, string>) : null;
+        },
+        vote: (k, id) => void m.fs.setDoc(m.fs.doc(db, 'picks', k), { [u.uid]: id }, { merge: true }).catch(() => {}),
+      }),
+    );
     setAccount({ status: 'in', user: { uid: u.uid, email: u.email ?? '', verified: u.emailVerified }, profile: account.profile?.uid === u.uid ? account.profile : null });
     profileUnsub = m.fs.onSnapshot(m.fs.doc(db, 'users', u.uid), (snap) => {
       setAccount({ profile: snap.exists() ? toProfile(u.uid, snap.data()) : null });
@@ -150,6 +160,14 @@ async function run<T>(fn: (s: Awaited<ReturnType<typeof load>>) => Promise<T>): 
     throw friendly(e);
   }
 }
+
+/** Firestore y tu usuario, para otras partes de Onda (p. ej. Escuchar juntos). */
+export const cloudDb = () =>
+  run(async ({ auth, db, m }) => {
+    const u = auth.currentUser;
+    if (!u) throw new Error('Entra en tu cuenta para usar esto.');
+    return { db, fs: m.fs, uid: u.uid };
+  });
 
 // ---------------- usuario (@) ----------------
 export const normalizeUsername = (s: string) =>
@@ -253,7 +271,12 @@ export async function deleteAccount() {
 export async function photoFromFile(file: File): Promise<string> {
   const img = new Image();
   img.src = URL.createObjectURL(file);
-  await img.decode();
+  try {
+    await img.decode();
+  } catch {
+    URL.revokeObjectURL(img.src);
+    throw new Error('No se puede leer esa imagen. Prueba con una foto JPG o PNG.');
+  }
   const size = 160;
   const c = document.createElement('canvas');
   c.width = c.height = size;

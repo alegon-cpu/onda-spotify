@@ -248,9 +248,27 @@ const pinMap = () => (pinMem ??= load<Record<string, string>>(PIN_KEY, {}));
 export function unpin(t: Track, id: string) {
   const m = pinMap();
   if (m[trackKeyFor(t)] !== id) return;
-  delete m[trackKeyFor(t)];
-  save(PIN_KEY, m);
+  m[trackKeyFor(t)] = ''; // vacío (y no borrado) para que tus otros aparatos también lo olviden
+  pinChanged();
+  community?.vote(trackKeyFor(t), '');
 }
+const pinListeners = new Set<() => void>();
+function pinChanged() {
+  save(PIN_KEY, pinMap());
+  pinListeners.forEach((l) => l());
+}
+/** Vídeos elegidos a mano, para sincronizarlos con tu cuenta. */
+export const pinsStore = {
+  get: () => ({ ...pinMap() }),
+  set: (v: Record<string, string>) => {
+    pinMem = { ...v };
+    pinChanged();
+  },
+  subscribe: (l: () => void) => {
+    pinListeners.add(l);
+    return () => void pinListeners.delete(l);
+  },
+};
 /** Vídeos que no se dejan poner fuera de YouTube (para no ofrecerlos otra vez). */
 const BLOCKED_KEY = 'onda.noembed';
 let blockedMem: string[] | null = null;
@@ -267,7 +285,32 @@ export const pinnedVideo = (t: Track) => pinMap()[trackKeyFor(t)] || '';
 /** Guarda el vídeo elegido a mano (sustituye al de la búsqueda para siempre en este aparato). */
 export function pinVideo(t: Track, id: string) {
   pinMap()[trackKeyFor(t)] = id;
-  save(PIN_KEY, pinMap());
+  pinChanged();
+  community?.vote(trackKeyFor(t), id);
+}
+
+/*
+ * Elecciones de todos: cuando alguien con cuenta elige una versión, cuenta como un voto para esa
+ * canción. Al buscar una canción nueva, la versión más votada va primero (si no se te ha bloqueado).
+ */
+export interface Community {
+  get(key: string): Promise<Record<string, string> | null>;
+  vote(key: string, id: string): void;
+}
+let community: Community | null = null;
+export const setCommunity = (c: Community | null) => void (community = c);
+async function communityPick(t: Track): Promise<string> {
+  if (!community) return '';
+  try {
+    const votes = await Promise.race([community.get(trackKeyFor(t)), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+    if (!votes) return '';
+    const no = new Set(blocked());
+    const count = new Map<string, number>();
+    for (const id of Object.values(votes)) if (typeof id === 'string' && /^[\w-]{11}$/.test(id) && !no.has(id)) count.set(id, (count.get(id) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+  } catch {
+    return '';
+  }
 }
 const trackKeyFor = (t: Track) => (t.dz ? `dz:${t.dz}` : `q:${norm(t.artist)}|${norm(t.title)}`);
 
@@ -427,8 +470,10 @@ export async function resolveTrack(t: Track): Promise<Track> {
   const known = knownVideo(t);
   if (known) return { ...t, id: known, thumb: t.thumb || `https://i.ytimg.com/vi/${known}/mqdefault.jpg` };
 
-  let ids = rank(t, await searchBoth(t));
-  if (!ids.length) ids = rank(t, await officialSearch(t));
+  const [found, pick] = await Promise.all([searchBoth(t), communityPick(t)]);
+  let ids = rank(t, found);
+  if (!ids.length && !pick) ids = rank(t, await officialSearch(t));
+  if (pick) ids = [pick, ...ids.filter((x) => x !== pick)].slice(0, MAX_IDS);
   if (!ids.length) throw new YtError(`No encuentro "${t.title}" en YouTube.`);
   setResolved(trackKeyFor(t), ids);
   return { ...t, id: ids[0], thumb: t.thumb || `https://i.ytimg.com/vi/${ids[0]}/mqdefault.jpg` };

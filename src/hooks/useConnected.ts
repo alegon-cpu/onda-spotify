@@ -1,3 +1,4 @@
+import { appHidden } from '../lib/visibility';
 import { useEffect, useMemo, useRef } from 'react';
 import { position, type Player } from './usePlayer';
 import { connect, reportLocal, send, setLocalSide, setTarget, useConnect, type Command, type RemoteDevice } from '../lib/remote';
@@ -123,7 +124,7 @@ export function useConnected(raw: Player): Player & { remote: RemoteDevice | nul
       position.set(Math.max(0, Math.min(p, remote.track?.durationMs || p)));
     };
     tick();
-    const iv = window.setInterval(tick, 500);
+    const iv = window.setInterval(() => !appHidden() && tick(), 500);
     return () => {
       window.clearInterval(iv);
       position.set(rawRef.current.controls.timeMs());

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSwipe } from '../hooks/useSwipe';
 import { DeviceButton } from './Connect';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { useRouter } from '../hooks/useRouter';
@@ -18,6 +19,10 @@ import { TrackMenu } from './TrackRow';
 import { Art } from './Art';
 import { knownArt } from '../lib/artwork';
 import { VersionsSheet } from './Versions';
+import { versionsFor } from '../lib/youtube';
+
+/** Vídeos descartados con «Esta no es» en esta sesión, para no volver a ofrecerlos. */
+const rejected = new Map<string, Set<string>>();
 
 function useTrackColor(t: Track | null) {
   const [c, setC] = useState('#2a1f4a');
@@ -83,7 +88,7 @@ export function QueueList({ onPick }: { onPick?: () => void }) {
             onPick?.();
           }}
         >
-          <Art t={t} />
+          <Art t={t} px={144} />
           <div className="row-text">
             <span className="row-title">{t.title}</span>
             <span className="row-artist">{t.artist}</span>
@@ -174,6 +179,33 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<'np' | 'lyrics' | 'queue' | 'about'>('np');
   const [menu, setMenu] = useState(false);
   const [versions, setVersions] = useState(false);
+  const [notMsg, setNotMsg] = useState('');
+  const screenRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const swipe = useMemo(() => ({ next: () => controls.next(), prev: () => controls.previous(), close: onClose }), [controls, onClose]);
+  useSwipe(screenRef, stageRef, swipe);
+  /** «Esta no es»: salta directamente a la siguiente versión buscada, sin abrir la lista. */
+  const notThis = async () => {
+    if (!t) return;
+    const k = trackKey(t);
+    const no = rejected.get(k) ?? new Set<string>();
+    rejected.set(k, no);
+    if (t.id) no.add(t.id);
+    setNotMsg('Buscando otra versión…');
+    try {
+      const next = (await versionsFor(t, 8)).find((v) => !no.has(v.id));
+      if (next) {
+        controls.pickVersion(next.id);
+        setNotMsg(`Puesta: ${next.title}`);
+      } else {
+        setNotMsg('No hay más versiones: prueba a elegir una a mano.');
+        setVersions(true);
+      }
+    } catch {
+      setNotMsg('No se ha podido buscar otra versión.');
+    }
+    window.setTimeout(() => setNotMsg(''), 4000);
+  };
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -185,7 +217,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
   const fav = favs.some((f) => trackKey(f) === trackKey(t));
 
   return (
-    <div className="np-screen" style={{ ['--np' as string]: color }} role="dialog" aria-label="Reproduciendo">
+    <div ref={screenRef} className="np-screen" style={{ ['--np' as string]: color }} role="dialog" aria-label="Reproduciendo">
       <div className="np-bg" style={{ backgroundImage: `url(${knownArt(t)})` }} />
       <div className="np-aura" aria-hidden="true">
         <span className="aura a" />
@@ -222,7 +254,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="np-body">
-        <div className={`np-stage ${tab === 'np' ? '' : 'mini'}`}>
+        <div ref={stageRef} className={`np-stage ${tab === 'np' ? '' : 'mini'}`}>
           <VideoSlot className="np-video" />
           {state.loading && <div className="np-loading"><span className="spinner" /> Buscando la canción…</div>}
         </div>
@@ -278,7 +310,15 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
               <button className="chip" onClick={() => setVersions(true)} title="Si no suena la canción de verdad, elige otra versión">
                 🔁 Cambiar versión
               </button>
+              <button className="chip" onClick={() => void notThis()} disabled={notMsg === 'Buscando otra versión…'} title="No es la canción de verdad: pon la siguiente versión">
+                🚫 Esta no es
+              </button>
             </div>
+            {notMsg && (
+              <p className="muted small np-note" role="status">
+                {notMsg}
+              </p>
+            )}
           </>
         )}
         {tab === 'lyrics' && <LyricsView className="np-lyrics" />}

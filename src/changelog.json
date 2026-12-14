@@ -1,5 +1,22 @@
 [
   {
+    "version": "2.0.0",
+    "notes": [
+      "Escuchar juntos: crea una sala en Amigos y quien entre con el código oye lo mismo que tú, a la vez",
+      "Letras en romaji (japonés, coreano, ruso…) y traducidas al español, con un toque",
+      "Tema claro (o el del sistema) y color de la app a tu gusto",
+      "Biblioteca: pestaña Canciones con todas tus canciones, más formas de ordenar e historial completo por días",
+      "«Esta no es»: si no suena la canción buena, salta a la siguiente versión sin abrir la lista",
+      "Las versiones que eliges se guardan en tu cuenta (PC y móvil) y ayudan a elegir mejor para todos",
+      "Móvil: desliza la portada para cambiar de canción y hacia abajo para cerrar la pantalla",
+      "Móvil: widget para la pantalla de inicio con la canción y los botones",
+      "Ahorro de datos en Ajustes: con datos móviles pide la calidad más baja (la música suena igual)",
+      "App de PC: igualar volumen entre canciones",
+      "Más rápida: portadas al tamaño justo, pantallas que se cargan al abrirlas y listas largas por partes",
+      "Arreglado: en el móvil no se veía cómo cambiar la foto de perfil (ahora también se puede quitar)"
+    ]
+  },
+  {
     "version": "1.9.3",
     "notes": [
       "Arreglado: algunas canciones con subtítulo largo (como «I'm Your Treasure Box») sonaban con un vídeo que no era la original",

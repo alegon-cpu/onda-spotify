@@ -54,7 +54,7 @@ export interface Play {
   cover?: string;
 }
 
-export type Accent = 'violeta' | 'oceano' | 'atardecer' | 'bosque' | 'rosa' | 'oro';
+export type Accent = 'violeta' | 'oceano' | 'atardecer' | 'bosque' | 'rosa' | 'oro' | 'propio';
 export type Visualizer = 'barras' | 'onda' | 'off';
 
 export interface Settings {
@@ -74,6 +74,14 @@ export interface Settings {
   showVideo: boolean;
   /** Qué enseña el panel de la derecha */
   panelView: 'queue' | 'lyrics';
+  /** Ahorro de datos: automático (con datos móviles), siempre o nunca */
+  dataSaver: 'auto' | 'on' | 'off';
+  /** App de PC: igualar el volumen entre canciones */
+  normalize: boolean;
+  /** Tema: oscuro, claro o el del sistema */
+  theme: 'dark' | 'light' | 'system';
+  /** Color propio (cuando accent es 'propio'), en #rrggbb */
+  customAccent: string;
 }
 
 /** Clave estable para comparar canciones aunque aún no tengan vídeo. */

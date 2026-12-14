@@ -170,7 +170,7 @@ function ProfileEditor() {
       <div className="profile-head">
         <button className="profile-photo" onClick={() => photoRef.current?.click()} title="Cambiar foto" aria-label="Cambiar foto de perfil">
           <Avatar profile={profile && { ...profile }} size={76} />
-          <span>Cambiar</span>
+          <span className="profile-photo-badge" aria-hidden="true">📷</span>
         </button>
         <input
           ref={photoRef}
@@ -229,6 +229,14 @@ function ProfileEditor() {
           <button className="btn btn-ghost btn-sm" onClick={startEdit}>
             Editar perfil
           </button>
+          <button className="btn btn-ghost btn-sm" onClick={() => photoRef.current?.click()} disabled={busy}>
+            Cambiar foto
+          </button>
+          {profile?.photo && (
+            <button className="btn btn-ghost btn-sm" onClick={() => void act(() => updateProfile({ photo: '' }), 'Foto quitada.')} disabled={busy}>
+              Quitar foto
+            </button>
+          )}
         </div>
       )}
 

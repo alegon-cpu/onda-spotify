@@ -30,6 +30,31 @@
     for (var i = 0; i < syncs.length; i++) syncs[i]();
   });
 
+  // Igualar volumen: YouTube sabe cuánto más alta o baja suena cada canción que la media
+  // (loudnessDb). Se compensa hasta ±6 dB; el limitador de abajo evita que se rompa el sonido.
+  var normalize = true;
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data || e.data.onda !== 'normalize') return;
+    normalize = !!e.data.on;
+    for (var i = 0; i < syncs.length; i++) syncs[i]();
+  });
+  function level(video) {
+    if (!normalize) return 1;
+    try {
+      var mp = document.getElementById('movie_player');
+      var pr = mp && mp.getPlayerResponse && mp.getPlayerResponse();
+      var db = pr && pr.playerConfig && pr.playerConfig.audioConfig && pr.playerConfig.audioConfig.loudnessDb;
+      if (typeof db !== 'number' || !isFinite(db)) return 1;
+      var target = Math.pow(10, -Math.max(-6, Math.min(6, db)) / 20);
+      // YouTube a veces ya baja el volumen del vídeo en las canciones fuertes: se descuenta
+      var asked = mp.getVolume ? mp.getVolume() / 100 : 0;
+      var applied = asked > 0.01 && video.volume > 0 ? Math.min(1, video.volume / asked) : 1;
+      return Math.max(0.5, Math.min(2, target / applied));
+    } catch (e) {
+      return 1;
+    }
+  }
+
   function hook(video) {
     if (!video || (hooked && hooked.has(video))) return;
     try {
@@ -45,11 +70,16 @@
         // Chrome no aplica el volumen del vídeo al sonido que pasa por Web Audio: se copia aquí.
         var gain = ctx.createGain();
         var sync = function () {
-          gain.gain.value = video.muted ? 0 : video.volume * boost;
+          gain.gain.value = video.muted ? 0 : video.volume * boost * level(video);
         };
         sync();
         syncs.push(sync);
         video.addEventListener('volumechange', sync);
+        // cada canción nueva trae su propio volumen medio
+        video.addEventListener('loadeddata', function () {
+          setTimeout(sync, 300);
+        });
+        video.addEventListener('playing', sync);
         src.connect(gain);
         // Limitador: al subir por encima del 100 % evita que el sonido se rompa (no cambia nada a volumen normal).
         var limit = ctx.createDynamicsCompressor();

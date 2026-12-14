@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { askText } from './AskText';
 import { favoritesStore, library, playlistsStore, useStore } from '../lib/store';
 import { trackKey, type Track } from '../lib/types';
@@ -9,6 +9,8 @@ import { HeartIcon, HeartOutlineIcon, MoreIcon } from './Icons';
 import { Eq } from './Visualizer';
 import { Art } from './Art';
 import { coolTrack, warmTrack } from '../lib/youtube';
+
+const CHUNK = 80;
 
 interface Props {
   tracks: Track[];
@@ -29,11 +31,24 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
   const [menu, setMenu] = useState<{ t: Track; i: number } | null>(null);
   const curKey = state.current ? trackKey(state.current) : '';
   const favKeys = new Set(favs.map(trackKey));
+  // Listas largas: se pintan por tandas según bajas, no las 1000 canciones de golpe
+  const [shown, setShown] = useState(CHUNK);
+  const more = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const el = more.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setShown((n) => n + CHUNK), { rootMargin: '800px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown, tracks.length]);
+  // la canción que suena siempre se pinta, aunque esté muy abajo
+  const curIdx = curKey ? tracks.findIndex((t) => trackKey(t) === curKey) : -1;
+  const limit = Math.max(shown, curIdx + 1);
 
   return (
     <>
       <ol className={`rows ${hideArt ? 'no-art' : ''}`}>
-        {tracks.map((t, i) => {
+        {tracks.slice(0, limit).map((t, i) => {
           const k = trackKey(t);
           const isCur = k === curKey;
           const fav = favKeys.has(k);
@@ -50,7 +65,7 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
               onPointerLeave={coolTrack}
             >
               <span className="row-n">{isCur ? <Eq playing={state.isPlaying && !state.loading} /> : numbered ? i + 1 : null}</span>
-              {!hideArt && <Art t={t} className="row-art" />}
+              {!hideArt && <Art t={t} className="row-art" px={144} />}
               <span className="row-text">
                 <span className="row-title">{t.title}</span>
                 <span
@@ -100,6 +115,7 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
             </li>
           );
         })}
+        {limit < tracks.length && <li ref={more} className="rows-more" aria-hidden="true" style={{ height: (tracks.length - limit) * 56 }} />}
       </ol>
       {menu && (
         <TrackMenu

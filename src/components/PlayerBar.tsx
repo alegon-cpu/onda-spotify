@@ -121,7 +121,7 @@ export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => 
     <footer className="player">
       <MiniProgress duration={state.durationMs} />
       <div className="now" onClick={onOpen}>
-        <Art t={t} eager className={state.isPlaying ? 'spin-glow' : ''} />
+        <Art t={t} eager px={144} className={state.isPlaying ? 'spin-glow' : ''} />
         <div className="now-text">
           <span className="track-name">{t.title}</span>
           <span

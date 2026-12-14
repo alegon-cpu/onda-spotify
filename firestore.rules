@@ -33,6 +33,31 @@ service cloud.firestore {
       }
     }
 
+    // Versión elegida para cada canción («Cambiar versión»): la ve cualquiera con cuenta,
+    // y cada uno solo puede cambiar su propio voto (un id de vídeo de YouTube o vacío).
+    match /picks/{song} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly([request.auth.uid])
+        && request.resource.data[request.auth.uid] is string
+        && request.resource.data[request.auth.uid].size() <= 11;
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data[request.auth.uid] is string
+        && request.resource.data[request.auth.uid].size() <= 11;
+    }
+
+    // Escuchar juntos: una sala por código. El anfitrión manda la canción; los demás solo
+    // pueden apuntarse o salirse (su propia entrada en members).
+    match /rooms/{room} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.resource.data.host == request.auth.uid;
+      allow update: if request.auth != null && (resource.data.host == request.auth.uid
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])));
+      allow delete: if request.auth != null && resource.data.host == request.auth.uid;
+    }
+
     // @usuario único → uid
     match /usernames/{name} {
       allow read: if request.auth != null;

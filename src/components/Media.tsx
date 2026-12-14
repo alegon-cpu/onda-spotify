@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from 'react';
 import type { DzAlbum, DzArtist } from '../lib/deezer';
 import { bigPicture } from '../lib/deezer';
+import { sizedArt } from '../lib/artwork';
 import type { Mix } from '../lib/recs';
 import { trackKey, type Track } from '../lib/types';
 import { useRouter } from '../hooks/useRouter';
@@ -62,7 +63,7 @@ export function TrackCard({ t, list, index, source = '' }: { t: Track; list: Tra
   return (
     <div className="card" onClick={() => (isCur ? controls.togglePlay() : controls.playList(list, index, source))}>
       <div className="card-art">
-        <Art t={t} />
+        <Art t={t} px={320} />
         <PlayFab playing={isCur && state.isPlaying} onClick={() => (isCur ? controls.togglePlay() : controls.playList(list, index, source))} />
         {isCur && <span className="card-eq"><Eq playing={state.isPlaying} /></span>}
       </div>
@@ -86,7 +87,7 @@ export function ArtistCard({ a }: { a: DzArtist }) {
   return (
     <div className="card artist" onClick={() => go({ name: 'artist', id: a.id })}>
       <div className="card-art round">
-        <img src={a.picture_big || a.picture_medium} alt="" loading="lazy" />
+        <img src={sizedArt(a.picture_big || a.picture_medium, 320)} alt="" loading="lazy" decoding="async" />
       </div>
       <span className="card-title">{a.name}</span>
       <span className="card-sub">Artista</span>
@@ -100,7 +101,7 @@ export function AlbumCard({ a }: { a: DzAlbum }) {
   return (
     <div className="card" onClick={() => go({ name: 'album', id: a.id })}>
       <div className="card-art">
-        <img src={a.cover_big || a.cover_medium} alt="" loading="lazy" />
+        <img src={sizedArt(a.cover_big || a.cover_medium, 320)} alt="" loading="lazy" decoding="async" />
       </div>
       <span className="card-title">{a.title}</span>
       <span className="card-sub">

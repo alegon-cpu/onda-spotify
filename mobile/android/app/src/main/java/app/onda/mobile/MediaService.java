@@ -36,10 +36,10 @@ import java.util.concurrent.Executors;
 public class MediaService extends Service {
 
     static final String ACTION_UPDATE = "app.onda.mobile.UPDATE";
-    private static final String ACTION_PLAY = "app.onda.mobile.PLAY";
-    private static final String ACTION_PAUSE = "app.onda.mobile.PAUSE";
-    private static final String ACTION_NEXT = "app.onda.mobile.NEXT";
-    private static final String ACTION_PREV = "app.onda.mobile.PREV";
+    static final String ACTION_PLAY = "app.onda.mobile.PLAY";
+    static final String ACTION_PAUSE = "app.onda.mobile.PAUSE";
+    static final String ACTION_NEXT = "app.onda.mobile.NEXT";
+    static final String ACTION_PREV = "app.onda.mobile.PREV";
 
     private static final String CHANNEL = "onda_playback";
     private static final int NOTIF_ID = 1;
@@ -239,6 +239,7 @@ public class MediaService extends Service {
                 main.postDelayed(idleStop, IDLE_STOP_MS);
             }
             loadArt(cur.artwork);
+            OndaWidget.push(this, cur.title, cur.artist, cur.playing, art != null && cur.artwork.equals(artUrl) ? art : null, true);
         });
     }
 
@@ -303,6 +304,7 @@ public class MediaService extends Service {
             main.post(() -> {
                 if (!url.equals(artUrl) || res == null || instance == null) return;
                 art = res;
+                OndaWidget.saveArt(this, res);
                 apply();
             });
         });
@@ -310,6 +312,8 @@ public class MediaService extends Service {
 
     private void shutdown() {
         main.removeCallbacks(idleStop);
+        // el widget se queda con la última canción, y sus botones abren Onda
+        OndaWidget.push(this, cur.title, cur.artist, false, art, false);
         if (wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);

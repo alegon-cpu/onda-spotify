@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { bigArt, findArt, knownArt } from '../lib/artwork';
+import { bigArt, findArt, knownArt, sizedArt } from '../lib/artwork';
 import { NO_ART, type Track } from '../lib/types';
 
 /**
  * Portada de una canción. Si no tiene, la busca en Deezer cuando aparece en pantalla
  * (no antes, para no hacer cientos de peticiones al abrir una lista larga).
  */
-export function Art({ t, className, alt = '', big, eager }: { t: Track; className?: string; alt?: string; big?: boolean; eager?: boolean }) {
+export function Art({ t, className, alt = '', big, eager, px }: { t: Track; className?: string; alt?: string; big?: boolean; eager?: boolean; px?: number }) {
   const known = knownArt(t);
   const [found, setFound] = useState<{ k: string; url: string } | null>(null);
   const ref = useRef<HTMLImageElement>(null);
@@ -38,5 +38,5 @@ export function Art({ t, className, alt = '', big, eager }: { t: Track; classNam
     };
   }, [known, k]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <img ref={ref} className={className} src={big ? bigArt(src) : src} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" />;
+  return <img ref={ref} className={className} src={big ? bigArt(src) : px ? sizedArt(src, px) : src} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" />;
 }

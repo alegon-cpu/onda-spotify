@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { InstallButton } from '../components/InstallSection';
 import { clearCaches, clearHistory, exportData, favoritesStore, importData, playlistsStore, playsStore, settingsStore, updateSettings, useStore } from '../lib/store';
 import { apiKeyFromEnv } from '../lib/youtube';
-import { desktop, isDesktopApp, isIOS, isMobile, isStandalone, isNativeApp, isAndroid } from '../lib/device';
+import { appAtLeast, desktop, isDesktopApp, isIOS, isMobile, isStandalone, isNativeApp, isAndroid } from '../lib/device';
 import { nativeMedia } from '../lib/nativeMedia';
 import { buildHome } from '../lib/recs';
 import type { Visualizer as VisualizerKind } from '../lib/types';
@@ -85,7 +85,22 @@ export function SettingsView() {
 
       <section className="set-group">
         <h3>Apariencia</h3>
-        <Row title="Color de la app">
+        <Row title="Tema">
+          <div className="seg">
+            {(
+              [
+                ['dark', 'Oscuro'],
+                ['light', 'Claro'],
+                ['system', 'Como el sistema'],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} className={(s.theme ?? 'dark') === v ? 'on' : ''} onClick={() => updateSettings({ theme: v })}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row title="Color de la app" desc="Elige uno o pulsa el último para poner el tuyo.">
           <div className="swatches">
             {ACCENTS.map((a) => (
               <button
@@ -97,6 +112,14 @@ export function SettingsView() {
                 title={a.name}
               />
             ))}
+            <label className={`swatch swatch-custom ${s.accent === 'propio' ? 'on' : ''}`} title="Tu color" style={{ background: s.accent === 'propio' ? s.customAccent : undefined }}>
+              <input
+                type="color"
+                value={s.customAccent || '#a99bff'}
+                onChange={(e) => updateSettings({ accent: 'propio', customAccent: e.target.value })}
+                aria-label="Elegir tu propio color"
+              />
+            </label>
           </div>
         </Row>
         <Row title="Colores según la portada" desc="Las cabeceras y la pantalla Reproduciendo toman el color de la canción.">
@@ -145,6 +168,26 @@ export function SettingsView() {
         <h3>Reproducción</h3>
         <Row title="Reproducción automática" desc="Al acabar la cola, sigue con canciones parecidas.">
           <Toggle label="Reproducción automática" checked={s.autoplay} onChange={(v) => updateSettings({ autoplay: v })} />
+        </Row>
+        {isDesktopApp && appAtLeast('2.0.0') && (
+          <Row title="Igualar volumen" desc="Sube las canciones que suenan bajas y baja las que suenan muy altas, para no tener que tocar el volumen.">
+            <Toggle label="Igualar volumen" checked={s.normalize !== false} onChange={(v) => updateSettings({ normalize: v })} />
+          </Row>
+        )}
+        <Row title="Ahorro de datos" desc={`Pide a YouTube la calidad más baja (la música suena igual) y busca menos canciones por adelantado.${isMobile ? ' «Automático» lo activa con datos móviles.' : ''}`}>
+          <div className="seg">
+            {(
+              [
+                ['auto', 'Automático'],
+                ['on', 'Siempre'],
+                ['off', 'Nunca'],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} className={(s.dataSaver ?? 'auto') === v ? 'on' : ''} onClick={() => updateSettings({ dataSaver: v })}>
+                {l}
+              </button>
+            ))}
+          </div>
         </Row>
         <Row title="Controles del sistema" desc="Teclas multimedia del PC y controles de la pantalla de bloqueo.">
           <Toggle label="Controles del sistema" checked={s.lockScreenControls} onChange={(v) => updateSettings({ lockScreenControls: v })} />

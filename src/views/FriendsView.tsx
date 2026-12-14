@@ -1,9 +1,12 @@
+import { appHidden } from '../lib/visibility';
 import { useEffect, useState, type FormEvent } from 'react';
 import { cloudEnabled, findByUsername, follow, unfollow, useAccount, watchFriends, type Friend } from '../lib/cloud';
+import { sizedArt } from '../lib/artwork';
 import { Avatar } from '../components/Account';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { useRouter } from '../hooks/useRouter';
 import { PlayIcon } from '../components/Icons';
+import { TogetherCard } from '../components/Together';
 
 const LIVE_MS = 12 * 60 * 1000;
 
@@ -33,7 +36,7 @@ export function FriendsView() {
   }, [status]);
   // refresca los "hace X min"
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 60000);
+    const t = setInterval(() => !appHidden() && tick((n) => n + 1), 60000);
     return () => clearInterval(t);
   }, []);
 
@@ -74,6 +77,7 @@ export function FriendsView() {
   return (
     <div className="friends">
       <h1>Amigos</h1>
+      <TogetherCard />
       {profile?.username && (
         <p className="muted">
           Tu usuario es <b className="strong">@{profile.username}</b>. Pásaselo a tus amigos para que te añadan.
@@ -134,7 +138,7 @@ export function FriendsView() {
                       onClick={() => controls.playList([{ id: '', title: np.title, artist: np.artist, thumb: np.cover, cover: np.cover, durationMs: 0 }], 0, `Lo que escucha ${f.name}`)}
                       title="Escuchar esta canción"
                     >
-                      {np.cover && <img src={np.cover} alt="" />}
+                      {np.cover && <img src={sizedArt(np.cover, 144)} alt="" />}
                       <span className="ellipsis">
                         {np.title} <span className="muted">de {np.artist}</span>
                       </span>

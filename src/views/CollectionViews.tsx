@@ -1,4 +1,5 @@
 // Páginas de listas: mixes, favoritos y listas propias.
+import { appHidden } from '../lib/visibility';
 import { useEffect, useState } from 'react';
 import { askText } from '../components/AskText';
 import { ago, linkPlaylist, linkState, refreshIfStale, refreshPlaylist, sourceName } from '../lib/linked';
@@ -71,7 +72,7 @@ function sortedOrder(tracks: Track[], mode: SortMode, newestLast: boolean) {
 }
 
 /** Canciones de una lista con buscador (título, artista o álbum) y varias formas de ordenarlas. */
-function FilteredRows({ listId, tracks, source, onRemove, removeLabel, newestLast = true }: { listId: string; tracks: Track[]; source: string; onRemove: (t: Track) => void; removeLabel?: string; newestLast?: boolean }) {
+export function FilteredRows({ listId, tracks, source, onRemove, removeLabel, newestLast = true }: { listId: string; tracks: Track[]; source: string; onRemove?: (t: Track) => void; removeLabel?: string; newestLast?: boolean }) {
   const { controls } = usePlayerCtx();
   const [q, setQ] = useState('');
   const [mode, setModeState] = useState<SortMode>(() => readSorts()[listId] ?? 'custom');
@@ -279,7 +280,7 @@ function LinkBar({ p }: { p: Playlist }) {
   const link = p.link!;
   const [, tick] = useState(0);
   useEffect(() => {
-    const iv = window.setInterval(() => tick((n) => n + 1), 30_000);
+    const iv = window.setInterval(() => !appHidden() && tick((n) => n + 1), 30_000);
     return () => window.clearInterval(iv);
   }, []);
   const last = link.last && Date.now() - link.last.at < 7 * 86400_000 ? link.last : null;
@@ -360,7 +361,7 @@ function ListRecs({ p }: { p: Playlist }) {
         {shown.map((t, i) => (
           <li key={trackKey(t)} className="row" onClick={() => controls.playList(shown, i, source)}>
             <span className="row-n" />
-            <Art t={t} className="row-art" />
+            <Art t={t} className="row-art" px={144} />
             <span className="row-text">
               <span className="row-title">{t.title}</span>
               <span className="row-artist">{t.artist}</span>
