@@ -60,6 +60,59 @@ public class OndaMediaPlugin extends Plugin {
         notifyListeners("background", d);
     }
 
+    /**
+     * Actualizar la app: baja el .apk nuevo (solo de GitHub, el sitio de las versiones de Onda) y abre
+     * el instalador de Android, que pide confirmar. Va avisando del progreso con "updateProgress".
+     */
+    @PluginMethod
+    public void installUpdate(PluginCall call) {
+        String url = call.getString("url", "");
+        if (!url.startsWith("https://github.com/alegon-cpu/onda-spotify/")) {
+            call.reject("Dirección de descarga no válida.");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                java.io.File dir = new java.io.File(getContext().getCacheDir(), "update");
+                dir.mkdirs();
+                java.io.File apk = new java.io.File(dir, "Onda.apk");
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(30000);
+                if (c.getResponseCode() != 200) throw new java.io.IOException("HTTP " + c.getResponseCode());
+                long total = c.getContentLengthLong();
+                long got = 0;
+                int lastPct = -1;
+                try (java.io.InputStream in = c.getInputStream(); java.io.OutputStream out = new java.io.FileOutputStream(apk)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        got += n;
+                        int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                        if (pct != lastPct) {
+                            lastPct = pct;
+                            JSObject d = new JSObject();
+                            d.put("pct", pct);
+                            notifyListeners("updateProgress", d);
+                        }
+                    }
+                } finally {
+                    c.disconnect();
+                }
+                android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
+                android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                i.setDataAndType(uri, "application/vnd.android.package-archive");
+                i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("No se pudo descargar la app nueva: " + e.getMessage());
+            }
+        }).start();
+    }
+
     @Override
     protected void handleOnStop() {
         background(true);

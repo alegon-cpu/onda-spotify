@@ -6,7 +6,15 @@ import changelog from './src/changelog.json' with { type: 'json' };
 
 // /version.json: la versión publicada y sus novedades. La app la mira para saber si hay que actualizar.
 const versionFile = (): Plugin => {
-  const body = () => JSON.stringify({ version: pkg.version, notes: changelog.find((c) => c.version === pkg.version)?.notes ?? [] });
+  // app: dónde están el .apk y el instalador de PC de esta versión (GitHub Releases), para que al
+  // actualizar se instale también la app y no solo la web
+  const REL = 'https://github.com/alegon-cpu/onda-spotify/releases/latest/download/';
+  const body = () =>
+    JSON.stringify({
+      version: pkg.version,
+      notes: changelog.find((c) => c.version === pkg.version)?.notes ?? [],
+      app: { apk: REL + 'Onda.apk', exe: REL + 'Onda-Setup.exe' },
+    });
   return {
     name: 'onda-version',
     configureServer(server) {

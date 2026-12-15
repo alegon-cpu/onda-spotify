@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.1.0",
+    "notes": [
+      "Actualizar ahora actualiza toda la app: en el PC se instala sola y en el móvil Android te pide confirmar la instalación",
+      "Esta primera vez la app nueva se baja con el navegador: ábrela e instálala. Desde la 2.1.0 se hace todo desde Onda"
+    ]
+  },
+  {
     "version": "2.0.3",
     "notes": [
       "Móvil: al quitar Onda de recientes se cierra del todo, también la notificación; con el botón de inicio sigue sonando de fondo",

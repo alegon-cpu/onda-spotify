@@ -32,6 +32,43 @@ ipcMain.on('onda:discord-enabled', (e) => {
   e.returnValue = discord.enabled();
 });
 
+// Actualizar la app: baja el instalador nuevo (solo de GitHub, donde se publican las versiones de
+// Onda), lo ejecuta en silencio y Onda se vuelve a abrir sola ya actualizada.
+const UPDATE_PREFIX = 'https://github.com/alegon-cpu/onda-spotify/';
+let updating = false;
+ipcMain.handle('onda:install-update', async (e, url) => {
+  if (new URL(e.senderFrame?.url || 'about:blank').origin !== APP_ORIGIN) throw new Error('No permitido');
+  if (typeof url !== 'string' || !url.startsWith(UPDATE_PREFIX)) throw new Error('Dirección de descarga no válida.');
+  if (updating) return;
+  updating = true;
+  try {
+    const res = await fetch(url, { redirect: 'follow' });
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    const total = Number(res.headers.get('content-length')) || 0;
+    const file = path.join(app.getPath('temp'), 'Onda-Setup-update.exe');
+    const out = fs.createWriteStream(file);
+    let got = 0;
+    let last = -1;
+    for await (const chunk of res.body) {
+      got += chunk.length;
+      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+      const pct = total ? Math.floor((got * 100) / total) : -1;
+      if (pct !== last && !e.sender.isDestroyed()) {
+        last = pct;
+        e.sender.send('onda:update-progress', pct);
+      }
+    }
+    await new Promise((r, j) => out.end((err) => (err ? j(err) : r())));
+    if (total && got !== total) throw new Error('La descarga llegó incompleta.');
+    // /S: sin preguntas; --force-run: abre Onda al terminar
+    require('node:child_process').spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 500);
+  } catch (err) {
+    updating = false;
+    throw new Error('No se pudo descargar la app nueva: ' + (err?.message || err));
+  }
+});
+
 async function enableAdblock(ses) {
   ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'yt-preload.cjs') });
 

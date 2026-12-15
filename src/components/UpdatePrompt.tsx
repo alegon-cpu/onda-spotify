@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
-import { isAndroid, isNativeApp } from '../lib/device';
+import { appAtLeast, appVersion, desktop, isAndroid, isDesktopApp, isNativeApp } from '../lib/device';
 import changelog from '../changelog.json';
 import { appHidden, onVisibility } from '../lib/visibility';
 
@@ -12,6 +12,8 @@ const LATER_MS = 10 * 60 * 1000;
 interface Release {
   version: string;
   notes: string[];
+  /** dónde bajar la app de esta versión (desde 2.1.0) */
+  app?: { apk: string; exe: string };
 }
 
 /** ¿a es más nueva que b? (1.10.0 > 1.9.3) */
@@ -20,6 +22,46 @@ function newer(a: string, b: string) {
   const pb = b.split('.').map(Number);
   for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
   return false;
+}
+
+/** ¿Hay que instalar también la app (.apk / .exe) y no solo recargar la web? */
+function needsApp(r: Release) {
+  return isNativeApp && !!appVersion && !!r.app && newer(r.version, appVersion);
+}
+/** ¿Hay algo que actualizar: la web o la app? */
+const hasUpdate = (r: Release) => newer(r.version, __APP_VERSION__) || needsApp(r);
+
+interface CapBridge {
+  nativePromise(plugin: string, method: string, options?: object): Promise<unknown>;
+  addListener(plugin: string, event: string, cb: (data: Record<string, unknown>) => void): { remove?: () => void } | unknown;
+}
+
+/**
+ * Baja e instala la app nueva. PC: se instala sola y Onda se reabre. Android: se abre el instalador
+ * del sistema (pide confirmar). Apps de antes de la 2.1.0 no saben hacerlo: se abre la descarga en
+ * el navegador y desde ahí se instala.
+ */
+async function installApp(r: Release, onProgress: (pct: number) => void): Promise<'installing' | 'browser'> {
+  const cap = (window as unknown as { Capacitor?: CapBridge }).Capacitor;
+  if (isDesktopApp) {
+    if (desktop?.installUpdate) {
+      await desktop.installUpdate(r.app!.exe, onProgress);
+      return 'installing';
+    }
+    window.open(r.app!.exe, '_blank');
+    return 'browser';
+  }
+  if (isAndroid && cap?.nativePromise && appAtLeast('2.1.0')) {
+    const sub = cap.addListener('OndaMedia', 'updateProgress', (d) => onProgress(Number(d.pct)));
+    try {
+      await cap.nativePromise('OndaMedia', 'installUpdate', { url: r.app!.apk });
+    } finally {
+      (sub as { remove?: () => void })?.remove?.();
+    }
+    return 'installing';
+  }
+  location.assign(r.app!.apk);
+  return 'browser';
 }
 
 /** En la app de Android no hay caché sin conexión: siempre se carga lo último de la web. */
@@ -47,7 +89,7 @@ const FOUND = 'onda:update-found';
 export async function checkForUpdate(): Promise<'new' | 'latest' | 'offline'> {
   const r = await fetchRelease();
   if (!r) return 'offline';
-  if (!newer(r.version, __APP_VERSION__)) return 'latest';
+  if (!hasUpdate(r)) return 'latest';
   window.dispatchEvent(new CustomEvent<Release>(FOUND, { detail: r }));
   return 'new';
 }
@@ -59,7 +101,7 @@ function useNewRelease(onFound: () => void) {
   useEffect(() => {
     const check = async () => {
       const r = await fetchRelease();
-      if (r && newer(r.version, __APP_VERSION__)) setRel(r);
+      if (r && hasUpdate(r)) setRel(r);
     };
     const onManual = (e: Event) => {
       setRel((e as CustomEvent<Release>).detail);
@@ -152,6 +194,10 @@ export function UpdatePrompt() {
   const [later, setLater] = useState(0);
   const rel = useNewRelease(() => setLater(0));
   const [busy, setBusy] = useState(false);
+  /** instalando la app: progreso de la descarga y en qué punto va */
+  const [pct, setPct] = useState(-1);
+  const [phase, setPhase] = useState<'' | 'installing' | 'browser' | 'error'>('');
+  const [err, setErr] = useState('');
   const [left, setLeft] = useState(WAIT_S);
   const [, tick] = useState(0);
   const show = !!rel && Date.now() >= later;
@@ -182,13 +228,24 @@ export function UpdatePrompt() {
     localStorage.setItem(RESUME_KEY, playingRef.current ? '1' : '0');
     localStorage.setItem(JUST_KEY, rel.version);
     window.dispatchEvent(new Event('pagehide')); // guarda la canción y el segundo exactos
-    void applyUpdate();
+    if (!needsApp(rel)) return void applyUpdate();
+    setPhase('');
+    setPct(0);
+    installApp(rel, setPct).then(
+      (p) => setPhase(p),
+      (e: unknown) => {
+        setErr(e instanceof Error ? e.message : String(e));
+        setPhase('error');
+        setBusy(false);
+      },
+    );
   };
   const restartRef = useRef(restart);
   restartRef.current = restart;
 
   useEffect(() => {
-    if (!show) return;
+    // Instalar la app no empieza solo: puede ser una descarga grande y en el móvil hay que confirmarla
+    if (!show || (rel && needsApp(rel))) return;
     let n = WAIT_S;
     setLeft(n);
     const iv = window.setInterval(() => {
@@ -205,11 +262,20 @@ export function UpdatePrompt() {
   if (!show) return <JustUpdated />;
   const t = state.current;
   const playing = t && (state.isPlaying || state.loading);
+  const app = needsApp(rel);
+  const desc = (() => {
+    if (phase === 'error') return err;
+    if (phase === 'browser') return 'Se está descargando la app nueva: ábrela cuando termine y pulsa Instalar.';
+    if (phase === 'installing') return isDesktopApp ? 'Instalando… Onda se vuelve a abrir sola en unos segundos.' : 'Pulsa «Instalar» en la ventana de Android. Al terminar, abre Onda.';
+    if (busy) return app ? (pct >= 0 ? `Descargando la app nueva… ${pct} %` : 'Descargando la app nueva…') : 'Actualizando…';
+    if (app) return isDesktopApp ? 'Se baja e instala la app nueva y Onda se vuelve a abrir sola.' : 'Se baja la app nueva y Android te pedirá instalarla. No se borra nada.';
+    return playing ? `Se actualiza en ${left} s y «${t.title}» sigue sonando donde iba.` : `Se actualiza en ${left} s.`;
+  })();
   return (
     <div className="update-overlay" role="alertdialog" aria-modal="true" aria-labelledby="upd-title" aria-describedby="upd-desc">
       <div className="update-card">
-        <div className={`update-ring ${busy ? 'busy' : ''}`} style={{ ['--p' as string]: `${((WAIT_S - left) / WAIT_S) * 100}%` }}>
-          <span>{busy ? '' : left}</span>
+        <div className={`update-ring ${busy && !(app && pct > 0) ? 'busy' : ''}`} style={{ ['--p' as string]: `${app ? Math.max(0, pct) : ((WAIT_S - left) / WAIT_S) * 100}%` }}>
+          <span>{app ? (busy && pct >= 0 ? `${pct}` : '⬇') : busy ? '' : left}</span>
         </div>
         <h2 id="upd-title">Onda {rel.version} ya está aquí</h2>
         {rel.notes.length > 0 && (
@@ -219,19 +285,23 @@ export function UpdatePrompt() {
             ))}
           </ul>
         )}
-        <p id="upd-desc" className="update-desc">
-          {busy
-            ? 'Actualizando…'
-            : playing
-              ? `Se actualiza en ${left} s y «${t.title}» sigue sonando donde iba.`
-              : `Se actualiza en ${left} s.`}
+        <p id="upd-desc" className={`update-desc ${phase === 'error' ? 'error' : ''}`}>
+          {desc}
         </p>
         <div className="update-actions">
           <button className="btn btn-primary" onClick={restart} disabled={busy} autoFocus>
-            Actualizar ahora
+            {phase === 'error' ? 'Reintentar' : 'Actualizar ahora'}
           </button>
-          <button className="btn btn-outline" onClick={() => setLater(Date.now() + LATER_MS)} disabled={busy}>
-            En 10 minutos
+          <button
+            className="btn btn-outline"
+            onClick={() => {
+              setLater(Date.now() + LATER_MS);
+              setBusy(false);
+              setPhase('');
+            }}
+            disabled={busy && phase === ''}
+          >
+            {phase === 'installing' || phase === 'browser' ? 'Cerrar' : 'En 10 minutos'}
           </button>
         </div>
       </div>
