@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.0.3",
+    "notes": [
+      "Móvil: al quitar Onda de recientes se cierra del todo, también la notificación; con el botón de inicio sigue sonando de fondo",
+      "Sin chasquidos al subir el volumen por encima del 100 % (móvil) o al igualar volumen (PC). Hace falta instalar la app nueva"
+    ]
+  },
+  {
     "version": "2.0.2",
     "notes": [
       "«Buscar actualizaciones» ya funciona en el móvil: mira la versión publicada y saca el aviso al momento",

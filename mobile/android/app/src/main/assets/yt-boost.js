@@ -14,24 +14,27 @@
   function hook(video) {
     if (!video || boost <= 1 || (hooked && hooked.has(video))) return;
     try {
-      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      // «playback»: búferes más grandes, para que el sonido no dé chasquidos si el móvil va justo
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
       var go = function () {
         if (ctx.state !== 'running' || (hooked && hooked.has(video))) return;
         var src = ctx.createMediaElementSource(video);
         var gain = ctx.createGain();
         var sync = function () {
-          gain.gain.value = video.muted ? 0 : video.volume * boost;
+          // cambio suave (50 ms): un salto de golpe suena como un clic
+          gain.gain.setTargetAtTime(video.muted ? 0 : video.volume * boost, ctx.currentTime, 0.05);
         };
         sync();
         syncs.push(sync);
         video.addEventListener('volumechange', sync);
         // Limitador: al amplificar evita que el sonido se rompa.
         var limit = ctx.createDynamicsCompressor();
-        limit.threshold.value = -1;
-        limit.knee.value = 0;
-        limit.ratio.value = 20;
-        limit.attack.value = 0.002;
-        limit.release.value = 0.12;
+        // Limitador suave: uno muy brusco (ataque de 2 ms) deforma los golpes y se oye como chispazos.
+        limit.threshold.value = -3;
+        limit.knee.value = 6;
+        limit.ratio.value = 12;
+        limit.attack.value = 0.006;
+        limit.release.value = 0.25;
         src.connect(gain);
         gain.connect(limit);
         limit.connect(ctx.destination);

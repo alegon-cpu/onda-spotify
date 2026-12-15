@@ -324,8 +324,9 @@ public class MediaService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Al quitar Onda de recientes: si suena, sigue sonando (como Spotify); si estaba en pausa, se cierra.
-        if (!cur.playing) shutdown();
+        // Al quitar Onda de recientes se cierra del todo: música, notificación y página.
+        // (Para dejarla sonando de fondo basta con salir con el botón de inicio.)
+        shutdown();
         super.onTaskRemoved(rootIntent);
     }
 

@@ -92,7 +92,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
-        // Se cierra la ventana pero está sonando: la página se queda viva y la música sigue
+        // Se sale con «atrás» pero está sonando: la página se queda viva y la música sigue.
+        // Si se quita de recientes, MediaService.onTaskRemoved lo cierra todo (también esta página).
         if (isFinishing() && bridge != null && MediaService.isPlaying()) {
             orphan = bridge;
             bridge = null;

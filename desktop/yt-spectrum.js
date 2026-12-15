@@ -58,7 +58,8 @@
   function hook(video) {
     if (!video || (hooked && hooked.has(video))) return;
     try {
-      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      // «playback»: búferes más grandes, para que el sonido no dé chasquidos con el PC ocupado
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
       var go = function () {
         if (ctx.state !== 'running' || (hooked && hooked.has(video))) return;
         // Una vez conectado, el sonido pasa por este AudioContext: solo se hace si está en marcha.
@@ -70,7 +71,8 @@
         // Chrome no aplica el volumen del vídeo al sonido que pasa por Web Audio: se copia aquí.
         var gain = ctx.createGain();
         var sync = function () {
-          gain.gain.value = video.muted ? 0 : video.volume * boost * level(video);
+          // cambio suave (50 ms): un salto de golpe suena como un clic
+          gain.gain.setTargetAtTime(video.muted ? 0 : video.volume * boost * level(video), ctx.currentTime, 0.05);
         };
         sync();
         syncs.push(sync);
@@ -83,11 +85,12 @@
         src.connect(gain);
         // Limitador: al subir por encima del 100 % evita que el sonido se rompa (no cambia nada a volumen normal).
         var limit = ctx.createDynamicsCompressor();
-        limit.threshold.value = -1;
-        limit.knee.value = 0;
-        limit.ratio.value = 20;
-        limit.attack.value = 0.002;
-        limit.release.value = 0.12;
+        // Limitador suave: uno muy brusco (ataque de 2 ms) deforma los golpes y se oye como chispazos.
+        limit.threshold.value = -3;
+        limit.knee.value = 6;
+        limit.ratio.value = 12;
+        limit.attack.value = 0.006;
+        limit.release.value = 0.25;
         gain.connect(limit);
         limit.connect(ctx.destination);
         data = new Uint8Array(analyser.frequencyBinCount);
