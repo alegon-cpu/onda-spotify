@@ -29,6 +29,19 @@ onNativeBackground((h) => {
 });
 
 export const appHidden = () => document.hidden || desktopHidden;
+
+/**
+ * App de PC con otra ventana delante (jugando, trabajando…): se sigue viendo quizá un poco, pero no
+ * hace falta gastar en adornos. Clase "away" en <html>: el fondo deja de moverse y las barras van a
+ * 10 fps. La música no cambia.
+ */
+let away = false;
+export const appAway = () => away;
+desktop?.onFocus?.((f) => {
+  away = !f;
+  document.documentElement.classList.toggle('away', away);
+  listeners.forEach((l) => l());
+});
 export function onVisibility(l: () => void) {
   listeners.add(l);
   return () => void listeners.delete(l);

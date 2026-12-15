@@ -11,6 +11,7 @@ let ready = false;
 let connecting = false;
 let pending = null; // última actividad pedida
 let retry = 0;
+let retryMs = 30000; // con Discord cerrado se reintenta cada vez más espaciado (hasta 5 min)
 
 function connect() {
   if (!CLIENT_ID || connecting || ready) return;
@@ -18,6 +19,7 @@ function connect() {
   client = new Client({ clientId: CLIENT_ID });
   client.on('ready', () => {
     ready = true;
+    retryMs = 30000;
     connecting = false;
     void flush();
   });
@@ -34,7 +36,8 @@ function connect() {
 
 function scheduleRetry() {
   clearTimeout(retry);
-  retry = setTimeout(connect, 30000);
+  retry = setTimeout(connect, retryMs);
+  retryMs = Math.min(retryMs * 2, 5 * 60 * 1000);
 }
 
 const cut = (s, n = 120) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || '');

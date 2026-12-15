@@ -163,10 +163,9 @@ public class MediaService extends Service {
         wake.setReferenceCounted(false);
         WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         if (wm != null) {
-            wifi = wm.createWifiLock(
-                Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF,
-                "Onda:musica"
-            );
+            // Solo que el Wi-Fi no se duerma con la pantalla apagada (como las apps de música). El modo
+            // «baja latencia» de antes quitaba el ahorro del Wi-Fi con la app abierta y gastaba más.
+            wifi = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Onda:musica");
             wifi.setReferenceCounted(false);
         }
     }

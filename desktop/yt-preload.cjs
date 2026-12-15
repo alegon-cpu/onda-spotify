@@ -20,5 +20,10 @@ if (/(^|\.)(youtube\.com|youtube-nocookie\.com)$/.test(location.hostname)) {
       if (typeof cb !== 'function') return;
       ipcRenderer.on('onda:hidden', (_e, hidden) => cb(!!hidden));
     },
+    // Otra ventana delante (jugando, trabajando…): fuera animaciones de adorno
+    onFocus: (cb) => {
+      if (typeof cb !== 'function') return;
+      ipcRenderer.on('onda:focused', (_e, f) => cb(!!f));
+    },
   });
 }

@@ -1052,3 +1052,8 @@ body { background: var(--bg); }
 .tabs button { position: relative; }
 .tabs .nav-badge { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }
 .btn .nav-badge { margin-left: 6px; }
+.friends-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+/* ---- PC con otra ventana delante (jugando…): sin adornos que se muevan. La música sigue ---- */
+:root.away .ambient-blob, :root.away .eq.on i, :root.away .np-pulse.on i, :root.away .icon-btn.play.loading { animation-play-state: paused; }
+:root.away .np-aura { opacity: .6; }

@@ -7,6 +7,26 @@ import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { useRouter } from '../hooks/useRouter';
 import { PlayIcon } from '../components/Icons';
 import { TogetherCard } from '../components/Together';
+import { SITE, shareLink, PENDING_ROOM } from '../lib/deepLink';
+
+/** Invitar a alguien a Onda (con tu @usuario, para que te añada) */
+function InviteButton({ username }: { username?: string }) {
+  const [msg, setMsg] = useState('');
+  return (
+    <>
+      <button
+        className="btn btn-outline btn-sm"
+        onClick={async () => {
+          const r = await shareLink(username ? `Vente a Onda y añádeme: soy @${username}` : 'Prueba Onda, música gratis con letras, listas y escuchar juntos', SITE);
+          if (r === 'copied') setMsg('Enlace copiado.');
+        }}
+      >
+        Invitar amigos
+      </button>
+      {msg && <span className="muted small"> {msg}</span>}
+    </>
+  );
+}
 
 const LIVE_MS = 12 * 60 * 1000;
 
@@ -45,7 +65,11 @@ export function FriendsView() {
       <div className="friends">
         <h1>Amigos</h1>
         <div className="empty-state">
-          <p>Entra en tu cuenta para añadir amigos y ver qué están escuchando.</p>
+          <p>
+            {sessionStorage.getItem(PENDING_ROOM)
+              ? `Te han invitado a escuchar juntos (sala ${sessionStorage.getItem(PENDING_ROOM)}). Entra en tu cuenta para unirte.`
+              : 'Entra en tu cuenta para añadir amigos y ver qué están escuchando.'}
+          </p>
           {cloudEnabled && (
             <button className="btn btn-primary" onClick={() => go({ name: 'settings' })}>
               Entrar o crear cuenta
@@ -76,7 +100,10 @@ export function FriendsView() {
 
   return (
     <div className="friends">
-      <h1>Amigos</h1>
+      <div className="friends-head">
+        <h1>Amigos</h1>
+        <InviteButton username={profile?.username} />
+      </div>
       <TogetherCard />
       {profile?.username && (
         <p className="muted">

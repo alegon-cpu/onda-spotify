@@ -247,7 +247,7 @@ export function usePlayer(hostId: string) {
   s.current = { queue, index, current };
 
   // Seguimiento de la escucha actual (para el resumen anual)
-  const listen = useRef<{ id: string; ts: number; ms: number; logged: boolean; last: number } | null>(null);
+  const listen = useRef<{ id: string; ts: number; ms: number; logged: boolean; last: number; flushed?: number } | null>(null);
 
   const flushListen = useCallback(() => {
     const l = listen.current;
@@ -405,7 +405,10 @@ export function usePlayer(hostId: string) {
     };
   }, [hostId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Reloj: posición + tiempo escuchado
+  // Reloj: posición + tiempo escuchado. Cada 0,5 s con la app a la vista; en segundo plano (o con la
+  // pantalla apagada) solo hay que contar el tiempo escuchado, así que cada 5 s: menos batería.
+  const [hiddenNow, setHiddenNow] = useState(appHidden);
+  useEffect(() => onVisibility(() => setHiddenNow(appHidden())), []);
   useEffect(() => {
     if (!isPlaying) {
       if (listen.current) listen.current.last = 0;
@@ -424,17 +427,19 @@ export function usePlayer(hostId: string) {
       const now = Date.now();
       let l = listen.current;
       if (!l || l.id !== cur.id) l = listen.current = { id: cur.id, ts: now, ms: 0, logged: false, last: now };
-      if (l.last) l.ms += Math.min(now - l.last, 2000);
+      if (l.last) l.ms += Math.min(now - l.last, 6000);
       l.last = now;
       if (!l.logged && l.ms >= COUNT_AFTER_MS) {
         l.logged = true;
+        l.flushed = l.ms;
         library.addPlay({ id: cur.id, title: cur.title, artist: cur.artist, thumb: cur.thumb, cover: cur.cover, artistId: cur.artistId, ts: l.ts, ms: Math.round(l.ms) });
-      } else if (l.logged && Math.round(l.ms / 1000) % 60 === 0) {
+      } else if (l.logged && l.ms - (l.flushed ?? 0) >= 60_000) {
+        l.flushed = l.ms;
         flushListen();
       }
-    }, 500);
+    }, hiddenNow ? 5000 : 500);
     return () => window.clearInterval(id);
-  }, [isPlaying, flushListen]);
+  }, [isPlaying, flushListen, hiddenNow]);
 
   useEffect(() => {
     const onHide = () => flushListen();

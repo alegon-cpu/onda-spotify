@@ -2,8 +2,7 @@ import { useEffect, useRef } from 'react';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { settingsStore, useStore } from '../lib/store';
 import { position } from '../hooks/usePlayer';
-import { isMobile } from '../lib/device';
-import { appHidden, onVisibility } from '../lib/visibility';
+import { appAway, appHidden, onVisibility } from '../lib/visibility';
 
 /**
  * Espectro real: en la app de PC, el reproductor de YouTube mide las frecuencias del vídeo
@@ -119,9 +118,9 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
     const ro = new ResizeObserver(resize);
     ro.observe(c);
     const accent = getComputedStyle(document.documentElement);
-    // Ahorro: la gráfica grande va a 60 fps en el PC y a 30 en el móvil; las pequeñas, a 30 y a 20.
-    // Si no suena nada, la app no se ve o la gráfica está oculta, se para del todo.
-    const frameMs = hero ? (isMobile ? 33 : 16) : isMobile ? 50 : 33;
+    // Ahorro: la gráfica grande va a 30 fps (se ve igual de fluida y gasta la mitad que a 60) y las
+    // pequeñas a 20. Si no suena nada, la app no se ve o la gráfica está oculta, se para del todo.
+    const frameMs = hero ? 33 : 50;
     let onScreen = true;
     const io = new IntersectionObserver((e) => {
       onScreen = e[e.length - 1].isIntersecting;
@@ -159,7 +158,8 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
     const offVis = onVisibility(() => (appHidden() ? (cancelAnimationFrame(raf), (setRun(false))) : start()));
 
     const draw = (now: number) => {
-      if (frameMs && now - lastFrame < frameMs) {
+      // con otra ventana delante (PC), a 10 fps: se sigue moviendo pero gasta mucho menos
+      if (now - lastFrame < (appAway() ? 100 : frameMs)) {
         raf = requestAnimationFrame(draw);
         return;
       }

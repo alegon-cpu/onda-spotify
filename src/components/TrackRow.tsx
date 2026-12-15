@@ -9,6 +9,7 @@ import { HeartIcon, HeartOutlineIcon, MoreIcon } from './Icons';
 import { Eq } from './Visualizer';
 import { Art } from './Art';
 import { coolTrack, warmTrack } from '../lib/youtube';
+import { shareLink, songLink } from '../lib/deepLink';
 
 const CHUNK = 80;
 
@@ -190,9 +191,8 @@ export function TrackMenu({ t, onClose, onRemove, removeLabel = 'Quitar de esta 
             <button
               className="menu-item"
               onClick={act(() => {
-                const text = `${t.title} — ${t.artist}`;
-                if (navigator.share) void navigator.share({ title: text, text, url: t.id ? `https://youtu.be/${t.id}` : undefined }).catch(() => {});
-                else void navigator.clipboard?.writeText(text);
+                // enlace de Onda: quien lo abra la escucha en Onda (y la descubre)
+                void shareLink(`Escucha «${t.title}» de ${t.artist} en Onda`, songLink(t));
               })}
             >
               ⇪ Compartir

@@ -28,6 +28,8 @@ export const isDesktopApp = isNativeApp && /Electron\//.test(ua);
 /** Puente con la app de PC (lo expone su preload). */
 export interface OndaDesktop {
   onHidden?: (cb: (hidden: boolean) => void) => void;
+  /** 2.1.1+: la ventana gana o pierde el foco */
+  onFocus?: (cb: (focused: boolean) => void) => void;
   /** 2.1.0+: baja el instalador nuevo, lo ejecuta y Onda se reabre actualizada */
   installUpdate?: (url: string, onProgress: (pct: number) => void) => Promise<void>;
   discord: boolean;

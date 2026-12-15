@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.1.1",
+    "notes": [
+      "Al elegir una canción ya no se abre la pantalla entera: se abre tocando la canción en la barra de abajo",
+      "Compartir una canción manda un enlace de Onda: quien lo abra la escucha en Onda",
+      "Escuchar juntos: comparte un enlace y tu amigo entra a la sala con un toque",
+      "Amigos: botón «Invitar amigos»",
+      "PC: la ventana se abre como la dejaste (mismo sitio y tamaño, maximizada o a pantalla completa)",
+      "Menos batería en el móvil: se abre antes, trabaja menos con la pantalla apagada y el Wi-Fi ahorra más",
+      "Menos CPU en el PC: con otra ventana delante (jugando…) el fondo se para y las barras van más despacio; gráficas a 30 fps"
+    ]
+  },
+  {
     "version": "2.1.0",
     "notes": [
       "Actualizar ahora actualiza toda la app: en el PC se instala sola y en el móvil Android te pide confirmar la instalación",
@@ -81,11 +93,15 @@
   },
   {
     "version": "1.8.2",
-    "notes": ["Crear, renombrar y enlazar listas vuelve a funcionar en la app de PC"]
+    "notes": [
+      "Crear, renombrar y enlazar listas vuelve a funcionar en la app de PC"
+    ]
   },
   {
     "version": "1.8.1",
-    "notes": ["Enlaza con Spotify, Deezer o YouTube una lista que ya tenías (botón «Enlazar» de la lista)"]
+    "notes": [
+      "Enlaza con Spotify, Deezer o YouTube una lista que ya tenías (botón «Enlazar» de la lista)"
+    ]
   },
   {
     "version": "1.8.0",
@@ -108,6 +124,9 @@
   },
   {
     "version": "1.6.3",
-    "notes": ["Buscador dentro de las listas", "Nunca suenan recopilatorios de una hora"]
+    "notes": [
+      "Buscador dentro de las listas",
+      "Nunca suenan recopilatorios de una hora"
+    ]
   }
 ]

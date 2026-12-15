@@ -138,7 +138,7 @@
       try {
         window.parent.postMessage({ onda: 'spectrum', bands: bands() }, '*');
       } catch (e) {}
-    }, 33);
+    }, 40); // 25 veces por segundo: de sobra para las barras (van a 20-30 fps)
   }
 
   document.addEventListener(

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { incoming, PENDING_ROOM } from './lib/deepLink';
 import { AskTextHost, askText } from './components/AskText';
 import { ConnectBar } from './components/Connect';
 import { TogetherBar, TogetherSync } from './components/Together';
@@ -183,16 +184,23 @@ export default function App() {
     document.documentElement.classList.toggle('idle', !playingNow);
   }, [playingNow]);
 
-  // En el móvil, al empezar algo nuevo se abre la pantalla Reproduciendo (como las apps de música)
-  const playList = connected.controls.playList;
-  const ctrl = {
-    ...connected.controls,
-    playList: (...args: Parameters<typeof playList>) => {
-      playList(...args);
-      if (isMobile && !full) setFull(true);
-    },
-  };
-  const value = { state: connected.state, controls: ctrl };
+  // Al elegir una canción solo empieza a sonar: la pantalla Reproduciendo se abre tocando la barra de abajo
+  const value = connected;
+
+  // Se ha abierto Onda con un enlace compartido: la canción se pone; la sala lleva a Amigos
+  const ready = player.state.ready;
+  useEffect(() => {
+    if (!ready) return;
+    if (incoming.song) {
+      connected.controls.playList([incoming.song], 0, 'Compartida contigo');
+      incoming.song = null;
+    }
+    if (incoming.room) {
+      sessionStorage.setItem(PENDING_ROOM, incoming.room);
+      incoming.room = null;
+      go({ name: 'friends' });
+    }
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const togglePanel = useCallback(() => {
     setPanel((p) => {

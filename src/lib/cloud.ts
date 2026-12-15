@@ -58,7 +58,7 @@ export const useAccount = () =>
   useSyncExternalStore(
     (l) => {
       listeners.add(l);
-      void boot();
+      bootSoon();
       return () => listeners.delete(l);
     },
     () => account,
@@ -87,6 +87,17 @@ function load() {
     return { auth: a, db, m: { auth, fs } };
   })();
   return svc;
+}
+
+/**
+ * Firebase pesa ~700 KB: se carga cuando la app ya está pintada y libre (o a los 2,5 s), para que
+ * Onda se abra antes en el móvil. Si algo lo necesita antes (entrar, sincronizar…), se carga ya.
+ */
+let bootTimer = 0;
+function bootSoon() {
+  if (booted || bootTimer) return;
+  const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+  bootTimer = ric ? ric(() => void boot(), { timeout: 2500 }) : window.setTimeout(() => void boot(), 1200);
 }
 
 let booted = false;
@@ -156,6 +167,7 @@ export function friendly(e: unknown): Error {
   return new Error(MESSAGES[code] ?? (e as Error)?.message ?? 'Algo ha fallado.');
 }
 async function run<T>(fn: (s: Awaited<ReturnType<typeof load>>) => Promise<T>): Promise<T> {
+  void boot();
   try {
     return await fn(await load());
   } catch (e) {

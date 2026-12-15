@@ -1,5 +1,5 @@
 // Onda para PC: abre la app web en su propia ventana y bloquea los anuncios.
-const { app, BrowserWindow, Menu, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, screen, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { ElectronBlocker } = require('@ghostery/adblocker-electron');
@@ -92,11 +92,48 @@ async function enableAdblock(ses) {
   }
 }
 
+// La ventana se abre exactamente como se dejó: mismo sitio y tamaño, maximizada o a pantalla completa
+const STATE_FILE = () => path.join(app.getPath('userData'), 'window.json');
+function loadWinState() {
+  try {
+    const s = JSON.parse(fs.readFileSync(STATE_FILE(), 'utf8'));
+    const b = s.bounds;
+    // solo si sigue cabiendo en alguna pantalla (por si se quitó un monitor)
+    const fits = b && screen.getAllDisplays().some((d) => {
+      const a = d.workArea;
+      return b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 20 && b.y < a.y + a.height - 60;
+    });
+    return { bounds: fits ? b : null, maximized: !!s.maximized, fullscreen: !!s.fullscreen };
+  } catch {
+    return { bounds: null, maximized: false, fullscreen: false };
+  }
+}
+let saveTimer = 0;
+function saveWinState(now) {
+  clearTimeout(saveTimer);
+  const write = () => {
+    if (!win || win.isDestroyed()) return;
+    const s = {
+      // el tamaño «normal» (el de antes de maximizar), para volver a él al desmaximizar
+      bounds: win.isMaximized() || win.isFullScreen() || win.isMinimized() ? win.getNormalBounds() : win.getBounds(),
+      maximized: win.isMaximized(),
+      fullscreen: win.isFullScreen(),
+    };
+    try {
+      fs.writeFileSync(STATE_FILE(), JSON.stringify(s));
+    } catch {}
+  };
+  if (now) write();
+  else saveTimer = setTimeout(write, 800);
+}
+
 let win;
 function createWindow() {
+  const saved = loadWinState();
   win = new BrowserWindow({
-    width: 1280,
-    height: 820,
+    width: saved.bounds?.width ?? 1280,
+    height: saved.bounds?.height ?? 820,
+    ...(saved.bounds ? { x: saved.bounds.x, y: saved.bounds.y } : {}),
     minWidth: 380,
     minHeight: 560,
     title: 'Onda',
@@ -116,7 +153,13 @@ function createWindow() {
       spellcheck: false, // no hay donde escribir textos largos: el corrector solo gastaba memoria
     },
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    if (saved.fullscreen) win.setFullScreen(true);
+    else if (saved.maximized) win.maximize();
+    win.show();
+  });
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => saveWinState(false));
+  win.on('close', () => saveWinState(true));
   // Avisar a Onda cuando la ventana no se ve, para que no gaste dibujando (la música sigue sonando)
   const tellHidden = (hidden) => () => {
     if (!win.isDestroyed()) win.webContents.send('onda:hidden', hidden);
@@ -125,6 +168,12 @@ function createWindow() {
   win.on('hide', tellHidden(true));
   win.on('restore', tellHidden(false));
   win.on('show', tellHidden(false));
+  // Ventana en segundo plano (p. ej. jugando con Onda detrás): Onda quita los adornos animados
+  const tellFocus = (f) => () => {
+    if (!win.isDestroyed()) win.webContents.send('onda:focused', f);
+  };
+  win.on('blur', tellFocus(false));
+  win.on('focus', tellFocus(true));
 
   // Enlaces externos: al navegador del sistema.
   win.webContents.setWindowOpenHandler(({ url }) => {

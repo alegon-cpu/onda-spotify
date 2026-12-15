@@ -3,6 +3,7 @@ import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { createRoom, expectedPos, hostUpdate, joinRoom, leaveRoom, normalizeCode, togetherStore } from '../lib/together';
 import { trackKey } from '../lib/types';
 import { useAccount } from '../lib/cloud';
+import { PENDING_ROOM, roomLink, shareLink } from '../lib/deepLink';
 
 export const useTogether = () => useSyncExternalStore(togetherStore.subscribe, togetherStore.get);
 
@@ -83,7 +84,11 @@ export function TogetherCard() {
   const { state, controls } = usePlayerCtx();
   const tg = useTogether();
   const acc = useAccount();
-  const [code, setCode] = useState('');
+  // si se entró con el enlace de una sala, el código ya viene puesto
+  const [code, setCode] = useState(() => sessionStorage.getItem(PENDING_ROOM) ?? '');
+  useEffect(() => {
+    if (code && sessionStorage.getItem(PENDING_ROOM) === code) setMsg('Te han invitado a esta sala: pulsa Unirme.');
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   if (acc.status !== 'in') return null;
@@ -100,16 +105,8 @@ export function TogetherCard() {
     }
   };
   const share = async (id: string) => {
-    const text = `Escucha conmigo en Onda: abre Amigos → Escuchar juntos y pon el código ${id}`;
-    try {
-      if (navigator.share) await navigator.share({ text });
-      else {
-        await navigator.clipboard.writeText(id);
-        setMsg('Código copiado.');
-      }
-    } catch {
-      /* cancelado */
-    }
+    const r = await shareLink(`Escucha conmigo en Onda: entra con este enlace (código ${id})`, roomLink(id));
+    if (r === 'copied') setMsg('Enlace copiado.');
   };
 
   return (
@@ -150,6 +147,7 @@ export function TogetherCard() {
             className="together-join"
             onSubmit={(e) => {
               e.preventDefault();
+              sessionStorage.removeItem(PENDING_ROOM);
               void act(() => joinRoom(code));
             }}
           >
