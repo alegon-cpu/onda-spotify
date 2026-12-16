@@ -60,9 +60,30 @@ ipcMain.handle('onda:install-update', async (e, url) => {
     }
     await new Promise((r, j) => out.end((err) => (err ? j(err) : r())));
     if (total && got !== total) throw new Error('La descarga llegó incompleta.');
-    // /S: sin preguntas; --force-run: abre Onda al terminar
-    require('node:child_process').spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-    setTimeout(() => app.quit(), 500);
+    // Primero se cierra Onda del todo y luego se instala: un ayudante oculto espera a que este
+    // proceso termine, ejecuta el instalador en silencio (/S) y este vuelve a abrir Onda (--force-run).
+    // Así nunca hay que cerrarla a mano.
+    const q = (x) => `'${String(x).replace(/'/g, "''")}'`;
+    const ps = [
+      `try { Wait-Process -Id ${process.pid} -Timeout 15 -ErrorAction Stop } catch {}`,
+      `Start-Process -FilePath ${q(file)} -ArgumentList '/S','--force-run' -Wait`,
+      // por si el instalador no la abriera: se abre aquí (si ya está abierta, no pasa nada)
+      `Start-Sleep -Seconds 2`,
+      `if (-not (Get-Process -Name 'Onda' -ErrorAction SilentlyContinue)) { Start-Process -FilePath ${q(process.execPath)} }`,
+    ].join('; ');
+    require('node:child_process')
+      .spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+      .unref();
+    // cerrar ya y del todo (sin esperas de la página ni de la bandeja)
+    quitting = true;
+    saveWinState(true);
+    discord.stop();
+    tray?.destroy();
+    setTimeout(() => app.exit(0), 300);
   } catch (err) {
     updating = false;
     throw new Error('No se pudo descargar la app nueva: ' + (err?.message || err));

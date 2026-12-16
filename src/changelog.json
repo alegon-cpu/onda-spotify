@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.2.1",
+    "notes": [
+      "PC: al actualizar, Onda se cierra sola, se instala y se vuelve a abrir. Ya no hay que cerrarla a mano ni se queda a medias",
+      "Android: al terminar de instalar sale el aviso «Onda instalada · Toca para abrirla»"
+    ]
+  },
+  {
     "version": "2.2.0",
     "notes": [
       "Onda tiene dirección nueva: onda-app.vercel.app. La de antes lleva a la nueva y, si usas Onda en el navegador, te deja llevarte tus datos con un toque",

@@ -39,6 +39,15 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Tras instalar una versión nueva: aviso para volver a abrir Onda -->
+        <receiver
+            android:name=".UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Widget de la pantalla de inicio -->
         <receiver
             android:name=".OndaWidget"

@@ -269,7 +269,7 @@ export function UpdatePrompt() {
   const desc = (() => {
     if (phase === 'error') return err;
     if (phase === 'browser') return 'Se está descargando la app nueva: ábrela cuando termine y pulsa Instalar.';
-    if (phase === 'installing') return isDesktopApp ? 'Instalando… Onda se vuelve a abrir sola en unos segundos.' : 'Pulsa «Instalar» en la ventana de Android. Al terminar, abre Onda.';
+    if (phase === 'installing') return isDesktopApp ? 'Instalando… Onda se vuelve a abrir sola en unos segundos.' : 'Pulsa «Instalar» en la ventana de Android. Al terminar, pulsa «Abrir» o toca el aviso «Onda instalada».';
     if (busy) return app ? (pct >= 0 ? `Descargando la app nueva… ${pct} %` : 'Descargando la app nueva…') : 'Actualizando…';
     if (app) return isDesktopApp ? 'Se baja e instala la app nueva y Onda se vuelve a abrir sola.' : 'Se baja la app nueva y Android te pedirá instalarla. No se borra nada.';
     return playing ? `Se actualiza en ${left} s y «${t.title}» sigue sonando donde iba.` : `Se actualiza en ${left} s.`;
