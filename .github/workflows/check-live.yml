@@ -1,0 +1,19 @@
+name: Comprobar Onda en vivo
+
+# Cada día comprueba que el buscador de YouTube, Deezer y la web funcionan.
+# Si falla, GitHub manda un correo (y se ve en la pestaña Actions).
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node scripts/check-live.mjs

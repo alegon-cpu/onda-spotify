@@ -10,9 +10,14 @@
   var ctx = null;
   var hooked = typeof WeakSet === 'function' ? new WeakSet() : null;
   var syncs = [];
+  // Ecualizador (graves y agudos, en dB). Solo se pasa el sonido por aquí si se amplifica o se ecualiza.
+  var eqBass = 0, eqTreble = 0, eqs = [];
+  var needed = function () {
+    return boost > 1 || eqBass !== 0 || eqTreble !== 0;
+  };
 
   function hook(video) {
-    if (!video || boost <= 1 || (hooked && hooked.has(video))) return;
+    if (!video || !needed() || (hooked && hooked.has(video))) return;
     try {
       // «playback»: búferes más grandes, para que el sonido no dé chasquidos si el móvil va justo
       ctx = ctx || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
@@ -35,8 +40,22 @@
         limit.ratio.value = 12;
         limit.attack.value = 0.006;
         limit.release.value = 0.25;
+        var low = ctx.createBiquadFilter();
+        low.type = 'lowshelf';
+        low.frequency.value = 150;
+        var high = ctx.createBiquadFilter();
+        high.type = 'highshelf';
+        high.frequency.value = 4000;
+        var setEq = function () {
+          low.gain.setTargetAtTime(eqBass, ctx.currentTime, 0.05);
+          high.gain.setTargetAtTime(eqTreble, ctx.currentTime, 0.05);
+        };
+        setEq();
+        eqs.push(setEq);
         src.connect(gain);
-        gain.connect(limit);
+        gain.connect(low);
+        low.connect(high);
+        high.connect(limit);
         limit.connect(ctx.destination);
         if (hooked) hooked.add(video);
       };
@@ -44,6 +63,15 @@
       else ctx.resume().then(go, function () {});
     } catch (e) {}
   }
+
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data || e.data.onda !== 'eq') return;
+    eqBass = Math.max(-12, Math.min(12, Number(e.data.bass) || 0));
+    eqTreble = Math.max(-12, Math.min(12, Number(e.data.treble) || 0));
+    for (var i = 0; i < eqs.length; i++) eqs[i]();
+    var video = document.querySelector('video');
+    if (video && !video.paused) hook(video);
+  });
 
   window.addEventListener('message', function (e) {
     if (e.source !== window.parent || !e.data || e.data.onda !== 'boost') return;

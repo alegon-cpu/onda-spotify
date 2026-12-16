@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.onda.mobile",
+      "sha256_cert_fingerprints": ["AD:6D:18:AF:C8:53:4F:B9:B0:BD:CC:DB:2C:A6:34:33:66:5D:11:1F:7B:71:F6:C8:38:EE:AE:44:F6:E8:2C:66"]
+    }
+  }
+]

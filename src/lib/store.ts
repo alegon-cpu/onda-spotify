@@ -1,6 +1,7 @@
 // Almacenamiento local (por dispositivo) con suscripción para React.
 import { useSyncExternalStore } from 'react';
 import { trackKey, type Play, type Playlist, type Settings, type Track } from './types';
+import { createBigStore } from './bigStore';
 
 type Listener = () => void;
 
@@ -59,6 +60,8 @@ export const settingsStore = createStore<Settings>('onda.settings', {
   customAccent: '#a99bff',
 });
 export const updateSettings = (p: Partial<Settings>) => settingsStore.set((s) => ({ ...s, ...p }));
+// El vídeo ya no se enseña nunca (solo gastaba): quien lo tuviera encendido pasa a la portada
+if (settingsStore.get().showVideo) updateSettings({ showVideo: false });
 
 /** Artistas y álbumes guardados (del catálogo) */
 export interface SavedArtist { id: number; name: string; image: string }
@@ -75,7 +78,12 @@ export const toggleSaved = {
 };
 export const favoritesStore = createStore<Track[]>('onda.favorites', []);
 export const playlistsStore = createStore<Playlist[]>('onda.playlists', []);
-export const playsStore = createStore<Play[]>('onda.plays', []);
+// El historial va en IndexedDB (puede ser grande): ver bigStore.ts
+export const playsStore = createBigStore<Play[]>('onda.plays', [], (stored, now) => {
+  if (!now.length) return Array.isArray(stored) ? stored : [];
+  const seen = new Set(stored.map((p) => `${p.id}@${p.ts}`));
+  return [...stored, ...now.filter((p) => !seen.has(`${p.id}@${p.ts}`))].sort((a, b) => a.ts - b.ts);
+});
 
 const MAX_PLAYS = 20000;
 

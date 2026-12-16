@@ -101,7 +101,11 @@ async function searchOnce(q: string): Promise<YtHit[]> {
     },
   });
   if (!res.ok) throw new Error(`YouTube ha respondido con un error (${res.status}).`);
-  const html = await res.text();
+  return parseResults(await res.text());
+}
+
+/** Saca los vídeos de la página de resultados (separado para poder probarlo sin internet). */
+export function parseResults(html: string): YtHit[] {
   const m = /var ytInitialData = (\{[\s\S]*?\});<\/script>/.exec(html);
   if (!m) throw new Error('No he podido leer los resultados de YouTube.');
   const found: VideoRenderer[] = [];

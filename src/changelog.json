@@ -1,5 +1,23 @@
 [
   {
+    "version": "2.2.0",
+    "notes": [
+      "Onda tiene dirección nueva: onda-app.vercel.app. La de antes lleva a la nueva y, si usas Onda en el navegador, te deja llevarte tus datos con un toque",
+      "El vídeo ya no se carga a la vista nunca y YouTube va siempre a la calidad mínima: menos datos y batería",
+      "Temporizador para dormir: para la música en 15, 30, 45 o 60 minutos, o al acabar la canción (en Reproduciendo)",
+      "Cola: arrastra el ≡ para cambiar canciones de sitio y en el móvil desliza a la izquierda para quitarlas",
+      "Ecualizador en las apps (Ajustes → Reproducción): graves y agudos, con ajustes rápidos",
+      "PC: icono junto al reloj con pausa, siguiente y anterior; mini reproductor encima de todo; atajos Ctrl+Alt+Espacio y Ctrl+Alt+← →, y opción de seguir en la bandeja al cerrar",
+      "Avisos cuando alguien empieza a seguirte (Ajustes → Avisos)",
+      "Invitar amigos manda tu enlace de perfil: quien lo abre puede seguirte con un toque",
+      "Android: los enlaces de Onda se abren directamente en la app",
+      "El historial de escuchas ya no se llena: se guarda en una base de datos del aparato y se sincroniza con menos datos",
+      "Si una pantalla falla ya no se queda en blanco, y se avisa cuando no hay conexión",
+      "Bienvenida para quien entra por primera vez, con las descargas para Android y Windows",
+      "Las salas de Escuchar juntos abandonadas se borran solas"
+    ]
+  },
+  {
     "version": "2.1.1",
     "notes": [
       "Al elegir una canción ya no se abre la pantalla entera: se abre tocando la canción en la barra de abajo",

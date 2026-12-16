@@ -113,6 +113,40 @@ public class OndaMediaPlugin extends Plugin {
         }).start();
     }
 
+    /**
+     * Aviso normal (no el de la música): p. ej. «X te sigue». Canal propio «Avisos» para que se
+     * pueda apagar aparte. Al tocarlo se abre Onda.
+     */
+    @PluginMethod
+    public void notify(PluginCall call) {
+        String title = call.getString("title", "Onda");
+        String body = call.getString("body", "");
+        android.content.Context ctx = getContext();
+        android.app.NotificationManager nm = (android.app.NotificationManager) ctx.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+        if (nm == null) {
+            call.resolve();
+            return;
+        }
+        String ch = "onda_social";
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && nm.getNotificationChannel(ch) == null) {
+            nm.createNotificationChannel(new android.app.NotificationChannel(ch, "Avisos", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+        }
+        android.content.Intent open = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
+        android.app.PendingIntent pi = open == null ? null : android.app.PendingIntent.getActivity(ctx, 7, open, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        androidx.core.app.NotificationCompat.Builder b = new androidx.core.app.NotificationCompat.Builder(ctx, ch)
+            .setSmallIcon(R.drawable.ic_stat_onda)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true);
+        if (pi != null) b.setContentIntent(pi);
+        try {
+            nm.notify((int) (System.currentTimeMillis() % 100000) + 1000, b.build());
+        } catch (SecurityException e) {
+            // sin permiso de notificaciones: no pasa nada
+        }
+        call.resolve();
+    }
+
     @Override
     protected void handleOnStop() {
         background(true);

@@ -38,6 +38,14 @@
     normalize = !!e.data.on;
     for (var i = 0; i < syncs.length; i++) syncs[i]();
   });
+  // Ecualizador (graves y agudos, en dB): Onda lo manda con postMessage
+  var eqBass = 0, eqTreble = 0, eqs = [];
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || !e.data || e.data.onda !== 'eq') return;
+    eqBass = Math.max(-12, Math.min(12, Number(e.data.bass) || 0));
+    eqTreble = Math.max(-12, Math.min(12, Number(e.data.treble) || 0));
+    for (var i = 0; i < eqs.length; i++) eqs[i]();
+  });
   function level(video) {
     if (!normalize) return 1;
     try {
@@ -83,6 +91,21 @@
         });
         video.addEventListener('playing', sync);
         src.connect(gain);
+        // Ecualizador: graves (por debajo de ~150 Hz) y agudos (por encima de ~4 kHz)
+        var low = ctx.createBiquadFilter();
+        low.type = 'lowshelf';
+        low.frequency.value = 150;
+        var high = ctx.createBiquadFilter();
+        high.type = 'highshelf';
+        high.frequency.value = 4000;
+        var setEq = function () {
+          low.gain.setTargetAtTime(eqBass, ctx.currentTime, 0.05);
+          high.gain.setTargetAtTime(eqTreble, ctx.currentTime, 0.05);
+        };
+        setEq();
+        eqs.push(setEq);
+        gain.connect(low);
+        low.connect(high);
         // Limitador: al subir por encima del 100 % evita que el sonido se rompa (no cambia nada a volumen normal).
         var limit = ctx.createDynamicsCompressor();
         // Limitador suave: uno muy brusco (ataque de 2 ms) deforma los golpes y se oye como chispazos.
@@ -91,7 +114,7 @@
         limit.ratio.value = 12;
         limit.attack.value = 0.006;
         limit.release.value = 0.25;
-        gain.connect(limit);
+        high.connect(limit);
         limit.connect(ctx.destination);
         data = new Uint8Array(analyser.frequencyBinCount);
         if (hooked) hooked.add(video);

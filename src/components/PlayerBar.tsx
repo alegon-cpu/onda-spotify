@@ -6,7 +6,8 @@ import { trackKey } from '../lib/types';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { MAX_VOLUME, usePosition } from '../hooks/usePlayer';
 import { useRouter } from '../hooks/useRouter';
-import { HeartIcon, HeartOutlineIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon, ExpandIcon } from './Icons';
+import { HeartIcon, HeartOutlineIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, RepeatIcon, ShuffleIcon, VolumeIcon, ExpandIcon, MiniPlayerIcon } from './Icons';
+import { desktop } from '../lib/device';
 import { Visualizer } from './Visualizer';
 import { Art } from './Art';
 
@@ -170,6 +171,11 @@ export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => 
           <QueueIcon size={20} />
         </button>
         <Volume />
+        {desktop?.setMini && (
+          <button className="icon-btn" onClick={() => desktop!.setMini!(true)} aria-label="Mini reproductor" title="Mini reproductor (ventana pequeña encima de todo)">
+            <MiniPlayerIcon size={18} />
+          </button>
+        )}
         <button className="icon-btn" onClick={onOpen} aria-label="Pantalla completa" title="Pantalla Reproduciendo (F)">
           <ExpandIcon size={18} />
         </button>

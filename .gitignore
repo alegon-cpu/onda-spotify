@@ -8,3 +8,8 @@ dev-dist
 *.tsbuildinfo
 .claude/
 instaladores
+
+# Clave de firma de Android: NUNCA al repositorio (es público)
+*.keystore
+*.jks
+mobile/android/keys/

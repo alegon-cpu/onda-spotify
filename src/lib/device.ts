@@ -33,6 +33,12 @@ export interface OndaDesktop {
   /** 2.1.0+: baja el instalador nuevo, lo ejecuta y Onda se reabre actualizada */
   installUpdate?: (url: string, onProgress: (pct: number) => void) => Promise<void>;
   discord: boolean;
+  /** 2.2.0+: bandeja del sistema, atajos y mini reproductor */
+  setNowPlaying?: (a: { playing: boolean; title: string; artist: string } | null) => void;
+  onMedia?: (cb: (cmd: string) => void) => void;
+  setMini?: (on: boolean) => void;
+  onMini?: (cb: (on: boolean) => void) => void;
+  setCloseToTray?: (on: boolean) => void;
   setActivity(a: { playing: boolean; title: string; artist: string; album?: string; cover?: string; positionMs: number; durationMs: number; url?: string } | null): void;
 }
 export const desktop: OndaDesktop | undefined = (window as unknown as { ondaDesktop?: OndaDesktop }).ondaDesktop;

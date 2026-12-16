@@ -1,3 +1,4 @@
+import { Welcome } from '../components/Welcome';
 import { useEffect, useState } from 'react';
 import { useAccount } from '../lib/cloud';
 import { buildHome, cachedHome, type Shelf as ShelfT } from '../lib/recs';
@@ -91,15 +92,7 @@ export function HomeView() {
         )}
       </div>
 
-      {!plays.length && (
-        <div className="welcome-card">
-          <h2>Tu música, a tu manera</h2>
-          <p>Escucha unas cuantas canciones y Onda aprenderá tus gustos: mixes, artistas parecidos y descubrimientos hechos para ti.</p>
-          <button className="btn btn-primary" onClick={() => go({ name: 'search' })}>
-            Buscar música
-          </button>
-        </div>
-      )}
+      {!plays.length && <Welcome onStart={() => go({ name: 'search' })} />}
 
       {!shelves && !error && (
         <>

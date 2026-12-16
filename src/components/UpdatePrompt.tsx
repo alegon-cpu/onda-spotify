@@ -12,8 +12,8 @@ const LATER_MS = 10 * 60 * 1000;
 interface Release {
   version: string;
   notes: string[];
-  /** dónde bajar la app de esta versión (desde 2.1.0) */
-  app?: { apk: string; exe: string };
+  /** la app instalada más nueva y dónde bajarla (desde 2.1.0; version desde 2.1.2) */
+  app?: { version?: string; apk: string; exe: string };
 }
 
 /** ¿a es más nueva que b? (1.10.0 > 1.9.3) */
@@ -24,9 +24,12 @@ function newer(a: string, b: string) {
   return false;
 }
 
-/** ¿Hay que instalar también la app (.apk / .exe) y no solo recargar la web? */
+/**
+ * ¿Hay que instalar también la app (.apk / .exe) y no solo recargar la web? Solo si la app publicada
+ * es más nueva que la instalada: casi todas las versiones cambian solo la web y no se baja nada.
+ */
 function needsApp(r: Release) {
-  return isNativeApp && !!appVersion && !!r.app && newer(r.version, appVersion);
+  return isNativeApp && !!appVersion && !!r.app && newer(r.app.version ?? r.version, appVersion);
 }
 /** ¿Hay algo que actualizar: la web o la app? */
 const hasUpdate = (r: Release) => newer(r.version, __APP_VERSION__) || needsApp(r);
@@ -278,6 +281,7 @@ export function UpdatePrompt() {
           <span>{app ? (busy && pct >= 0 ? `${pct}` : '⬇') : busy ? '' : left}</span>
         </div>
         <h2 id="upd-title">Onda {rel.version} ya está aquí</h2>
+        {app && <p className="muted small">Esta versión trae cambios en la app: hay que instalarla.</p>}
         {rel.notes.length > 0 && (
           <ul className="update-notes">
             {rel.notes.slice(0, 4).map((n) => (

@@ -194,9 +194,9 @@ async function upload(part: Part) {
 
 /**
  * El historial de escuchas es grande (hasta ~700 KB) y cambia cada vez que suena algo: se sube
- * como mucho cada 10 minutos (sin reiniciar la espera) y al salir de la app. Lo demás, a los 2,5 s.
+ * como mucho cada 30 minutos (sin reiniciar la espera) y al salir de la app. Lo demás, a los 2,5 s.
  */
-const PLAYS_EVERY = 10 * 60_000;
+const PLAYS_EVERY = 30 * 60_000; // y al esconder o cerrar la app: así gasta muchos menos datos
 function scheduleUpload(part: Part, ms = 2500) {
   if (part === 'plays') {
     if (timers.has(part)) return;
@@ -264,6 +264,12 @@ async function onRemote(part: Part, head: { at: number; device: string; n: numbe
 export function startSync(db: Firestore, fs: FS, uid: string) {
   stopSync();
   ctx = { db, fs, uid };
+  // el historial se lee del disco sin esperar: no se junta con la cuenta hasta tenerlo (o se perdería)
+  if (!playsStore.isLoaded()) {
+    const me = ctx;
+    void playsStore.ready.then(() => ctx === me && startSync(db, fs, uid));
+    return;
+  }
   if (meta.uid !== uid) {
     // Otra cuenta (o la primera vez): lo de este aparato se junta con lo de la cuenta
     meta = { uid, parts: Object.fromEntries(PARTS.map((p) => [p, { synced: 0, changed: 1 }])) };

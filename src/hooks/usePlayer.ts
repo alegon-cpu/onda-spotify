@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { library, settingsStore } from '../lib/store';
 import { knownVideo, markBlocked, nextCandidate, pinnedVideo, pinVideo, resolveTrack, unpin } from '../lib/youtube';
 import { radioFor } from '../lib/recs';
+import { registerSleepPause, sleepAtTrackEnd } from '../lib/sleepTimer';
 import { catalog } from '../lib/deezer';
 import { trackKey, type Track } from '../lib/types';
 import { appAtLeast, isAndroid, isDesktopApp, isNativeApp } from '../lib/device';
@@ -23,6 +24,8 @@ const COUNT_AFTER_MS = 30_000; // una escucha cuenta a partir de 30 s
  */
 const canBoost = isDesktopApp || (isNativeApp && isAndroid && appAtLeast('1.8.0'));
 export const MAX_VOLUME = canBoost ? 200 : 100;
+/** El ecualizador va en los scripts de sonido de las apps (2.2.0 o más nueva) */
+export const canEq = (isDesktopApp || (isNativeApp && isAndroid)) && appAtLeast('2.2.0');
 
 /**
  * Posición de la canción. Va aparte del resto del estado para que, mientras suena, solo se
@@ -133,10 +136,15 @@ export function usePlayer(hostId: string) {
    * Apps de PC y Android: con el vídeo tapado por la portada o la app en segundo plano, se pide a
    * YouTube la calidad mínima (lo aplica el script que Onda mete en el reproductor). El audio es el mismo.
    */
+  // el temporizador para dormir pausa con esto
+  useEffect(() => registerSleepPause(() => playerRef.current?.pauseVideo()), []);
   const sendQuality = useCallback(() => {
     const f = document.getElementById(hostId) as HTMLIFrameElement | null;
-    const small = !settingsStore.get().showVideo || appHidden() || savingData();
-    f?.contentWindow?.postMessage({ onda: 'quality', level: small ? 'small' : 'auto' }, '*');
+    // El vídeo no se ve nunca: siempre la calidad más baja (144p). El sonido no cambia con la calidad.
+    f?.contentWindow?.postMessage({ onda: 'quality', level: 'small' }, '*');
+    // Apps: ecualizador (graves y agudos)
+    const { eqBass = 0, eqTreble = 0 } = settingsStore.get();
+    if (canEq) f?.contentWindow?.postMessage({ onda: 'eq', bass: eqBass, treble: eqTreble }, '*');
     // App de PC: igualar el volumen entre canciones (lo hace el script de sonido del reproductor)
     f?.contentWindow?.postMessage({ onda: 'normalize', on: settingsStore.get().normalize !== false }, '*');
   }, [hostId]);
@@ -348,7 +356,14 @@ export function usePlayer(hostId: string) {
                 sendBoost(volRef.current);
               }
               else if (e.data === YT_STATE.PAUSED) setPlaying(false);
-              else if (e.data === YT_STATE.ENDED) void next();
+              else if (e.data === YT_STATE.ENDED) {
+                // temporizador «al acabar la canción»: se para aquí
+                if (sleepAtTrackEnd()) {
+                  setPlaying(false);
+                  return;
+                }
+                void next();
+              }
             },
             onError: (e) => {
               // Si el vídeo no se deja reproducir, probamos con otro de la misma búsqueda (sin gastar cupo)
@@ -476,6 +491,19 @@ export function usePlayer(hostId: string) {
       if (i === s.current.index) return;
       setQueue((q) => q.filter((_, k) => k !== i));
       if (i < s.current.index) setIndex((x) => x - 1);
+    },
+    /** Mueve una canción de la cola (de «A continuación») a otro sitio */
+    moveInQueue: (from: number, to: number) => {
+      const cur = s.current.index;
+      if (from === to || from <= cur || to <= cur) return;
+      setQueue((q) => {
+        if (from >= q.length || to >= q.length) return q;
+        const copy = q.slice();
+        const [t] = copy.splice(from, 1);
+        copy.splice(to, 0, t);
+        s.current.queue = copy;
+        return copy;
+      });
     },
     startRadio: async (t: Track) => {
       const more = await radioFor(t).catch(() => []);

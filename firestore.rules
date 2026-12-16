@@ -64,7 +64,9 @@ service cloud.firestore {
       allow update: if request.auth != null && (resource.data.host == request.auth.uid
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
           && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])));
-      allow delete: if request.auth != null && resource.data.host == request.auth.uid;
+      // la borra el anfitrión, o cualquiera si lleva más de un día sin usarse (abandonada)
+      allow delete: if request.auth != null && (resource.data.host == request.auth.uid
+        || resource.data.updatedAt < request.time.toMillis() - 86400000);
     }
 
     // @usuario único → uid

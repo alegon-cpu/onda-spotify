@@ -1,5 +1,5 @@
 // Onda para PC: abre la app web en su propia ventana y bloquea los anuncios.
-const { app, BrowserWindow, Menu, ipcMain, screen, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, screen, session, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { ElectronBlocker } = require('@ghostery/adblocker-electron');
@@ -112,7 +112,7 @@ let saveTimer = 0;
 function saveWinState(now) {
   clearTimeout(saveTimer);
   const write = () => {
-    if (!win || win.isDestroyed()) return;
+    if (!win || win.isDestroyed() || mini) return; // el mini reproductor no cuenta como «cómo la dejé»
     const s = {
       // el tamaño «normal» (el de antes de maximizar), para volver a él al desmaximizar
       bounds: win.isMaximized() || win.isFullScreen() || win.isMinimized() ? win.getNormalBounds() : win.getBounds(),
@@ -159,7 +159,15 @@ function createWindow() {
     win.show();
   });
   for (const ev of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) win.on(ev, () => saveWinState(false));
-  win.on('close', () => saveWinState(true));
+  win.on('close', (e) => {
+    saveWinState(true);
+    // «Al cerrar, seguir en la bandeja»: la música sigue y la ventana se esconde
+    if (closeToTray && !quitting && tray) {
+      e.preventDefault();
+      if (mini) setMini(false);
+      win.hide();
+    }
+  });
   // Avisar a Onda cuando la ventana no se ve, para que no gaste dibujando (la música sigue sonando)
   const tellHidden = (hidden) => () => {
     if (!win.isDestroyed()) win.webContents.send('onda:hidden', hidden);
@@ -202,17 +210,114 @@ function createWindow() {
   void win.loadURL(APP_URL);
 }
 
-app.on('second-instance', () => {
-  if (!win) return;
+app.on('second-instance', showWin);
+
+// ---------- Bandeja del sistema, atajos y mini reproductor ----------
+let tray = null;
+let quitting = false;
+let closeToTray = false;
+let mini = false;
+let miniBack = null; // cómo estaba la ventana antes del mini reproductor
+let now = null; // { playing, title, artist }
+
+function showWin() {
+  if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.show();
   win.focus();
+}
+/** Manda una orden al reproductor de Onda: toggle, next o previous */
+function media(cmd) {
+  if (win && !win.isDestroyed()) win.webContents.send('onda:media', cmd);
+}
+function setMini(on) {
+  if (!win || win.isDestroyed() || on === mini) return;
+  if (on) {
+    miniBack = { bounds: win.getBounds(), maximized: win.isMaximized(), fullscreen: win.isFullScreen() };
+    if (win.isFullScreen()) win.setFullScreen(false);
+    if (win.isMaximized()) win.unmaximize();
+    mini = true;
+    win.setMinimumSize(300, 96);
+    // abajo a la derecha de la pantalla donde está la ventana
+    const a = screen.getDisplayMatching(win.getBounds()).workArea;
+    win.setBounds({ width: 380, height: 112, x: a.x + a.width - 396, y: a.y + a.height - 128 });
+    win.setAlwaysOnTop(true, 'floating');
+  } else {
+    mini = false;
+    win.setAlwaysOnTop(false);
+    win.setMinimumSize(380, 560);
+    if (miniBack) {
+      win.setBounds(miniBack.bounds);
+      if (miniBack.fullscreen) win.setFullScreen(true);
+      else if (miniBack.maximized) win.maximize();
+    }
+    miniBack = null;
+  }
+  win.webContents.send('onda:mini', mini);
+  updateTray();
+}
+function updateTray() {
+  if (!tray) return;
+  tray.setToolTip(now?.title ? `Onda: ${now.title} · ${now.artist}`.slice(0, 127) : 'Onda');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      ...(now?.title ? [{ label: `${now.title} · ${now.artist}`.slice(0, 60), enabled: false }, { type: 'separator' }] : []),
+      { label: now?.playing ? 'Pausar' : 'Reproducir', click: () => media('toggle') },
+      { label: 'Siguiente', click: () => media('next') },
+      { label: 'Anterior', click: () => media('previous') },
+      { type: 'separator' },
+      { label: mini ? 'Salir del mini reproductor' : 'Mini reproductor', click: () => (showWin(), setMini(!mini)) },
+      { label: 'Abrir Onda', click: showWin },
+      { type: 'separator' },
+      { label: 'Cerrar Onda', click: () => ((quitting = true), app.quit()) },
+    ]),
+  );
+}
+function createTray() {
+  try {
+    const img = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 32, height: 32 });
+    tray = new Tray(img);
+    tray.on('click', () => (win?.isVisible() && !win.isMinimized() ? win.focus() : showWin()));
+    tray.on('double-click', showWin);
+    updateTray();
+  } catch {
+    tray = null;
+  }
+}
+// Atajos que funcionan aunque Onda esté detrás (jugando, por ejemplo). Las teclas multimedia del
+// teclado ya funcionan solas; estos son para teclados sin ellas.
+function registerShortcuts() {
+  const keys = { 'CommandOrControl+Alt+Space': 'toggle', 'CommandOrControl+Alt+Right': 'next', 'CommandOrControl+Alt+Left': 'previous' };
+  for (const [k, cmd] of Object.entries(keys)) {
+    try {
+      globalShortcut.register(k, () => media(cmd));
+    } catch {}
+  }
+}
+const fromOnda = (e) => new URL(e.senderFrame?.url || 'about:blank').origin === APP_ORIGIN;
+ipcMain.on('onda:now', (e, a) => {
+  if (!fromOnda(e)) return;
+  const next = a && a.title ? { playing: !!a.playing, title: String(a.title), artist: String(a.artist || '') } : null;
+  if (JSON.stringify(next) === JSON.stringify(now)) return;
+  now = next;
+  updateTray();
+});
+ipcMain.on('onda:mini', (e, on) => fromOnda(e) && setMini(!!on));
+ipcMain.on('onda:close-to-tray', (e, on) => {
+  if (fromOnda(e)) closeToTray = !!on;
 });
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   await enableAdblock(session.defaultSession);
   createWindow();
+  createTray();
+  registerShortcuts();
 });
 
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => discord.stop());
+app.on('before-quit', () => {
+  quitting = true;
+  discord.stop();
+});
+app.on('will-quit', () => globalShortcut.unregisterAll());

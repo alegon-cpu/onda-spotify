@@ -1,5 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { incoming, PENDING_ROOM } from './lib/deepLink';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { incoming, parseLink, PENDING_ROOM, PENDING_USER } from './lib/deepLink';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { OfflineBar } from './components/OfflineBar';
+import { MoveBanner } from './components/MoveBanner';
+import { MiniPlayer } from './components/MiniPlayer';
 import { AskTextHost, askText } from './components/AskText';
 import { ConnectBar } from './components/Connect';
 import { TogetherBar, TogetherSync } from './components/Together';
@@ -111,6 +115,23 @@ export default function App() {
     shareNowPlaying(here && player.state.isPlaying ? { title: here.title, artist: here.artist, cover: here.cover || here.thumb || '' } : null);
   }, [sharing, here, player.state.isPlaying]);
 
+  // App de PC: bandeja del sistema (qué suena), atajos y mini reproductor
+  useEffect(() => {
+    desktop?.setNowPlaying?.(here ? { playing: player.state.isPlaying, title: here.title, artist: here.artist } : null);
+  }, [here, player.state.isPlaying]);
+  const ctlRef = useRef(player.controls);
+  ctlRef.current = player.controls;
+  useEffect(() => {
+    desktop?.onMedia?.((cmd) => {
+      const c = ctlRef.current;
+      if (cmd === 'toggle') c.togglePlay();
+      else if (cmd === 'next') void c.next();
+      else if (cmd === 'previous') c.previous();
+    });
+    desktop?.onMini?.((on) => document.documentElement.classList.toggle('mini', on));
+  }, []);
+  useEffect(() => desktop?.setCloseToTray?.(!!settings.closeToTray), [settings.closeToTray]);
+
   // Discord Rich Presence (solo app de PC)
   const discordOn = !!desktop?.discord && settings.discord !== false;
   useEffect(() => {
@@ -189,6 +210,14 @@ export default function App() {
 
   // Se ha abierto Onda con un enlace compartido: la canción se pone; la sala lleva a Amigos
   const ready = player.state.ready;
+  const [linkSeq, setLinkSeq] = useState(0);
+  useEffect(() => {
+    // app de Android ya abierta: le llega el enlace sin recargar la página
+    (window as unknown as { __ondaOpen?: (href: string) => void }).__ondaOpen = (href) => {
+      Object.assign(incoming, parseLink(href));
+      setLinkSeq((n) => n + 1);
+    };
+  }, []);
   useEffect(() => {
     if (!ready) return;
     if (incoming.song) {
@@ -199,8 +228,12 @@ export default function App() {
       sessionStorage.setItem(PENDING_ROOM, incoming.room);
       incoming.room = null;
       go({ name: 'friends' });
+    } else if (incoming.user) {
+      sessionStorage.setItem(PENDING_USER, incoming.user);
+      incoming.user = null;
+      go({ name: 'friends' });
     }
-  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, linkSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const togglePanel = useCallback(() => {
     setPanel((p) => {
@@ -347,6 +380,7 @@ export default function App() {
               </p>
             )}
             <div className="view" key={JSON.stringify(route)}>
+              <ErrorBoundary>
               <Suspense fallback={<div className="view-loading" aria-busy="true" />}>
               {route.name === 'home' && <HomeView />}
               {route.name === 'search' && <SearchView />}
@@ -360,6 +394,7 @@ export default function App() {
               {route.name === 'liked' && <LikedView />}
               {route.name === 'friends' && <FriendsView />}
               </Suspense>
+              </ErrorBoundary>
             </div>
           </main>
 
@@ -374,6 +409,9 @@ export default function App() {
           <ConnectBar />
           <TogetherSync />
           <TogetherBar />
+          <OfflineBar />
+          <MoveBanner />
+          {desktop?.setMini && <MiniPlayer />}
           <PlayerBar onOpen={() => setFull(true)} panelOpen={showPanel} onTogglePanel={togglePanel} />
 
           {/* Menú inferior (móvil) */}

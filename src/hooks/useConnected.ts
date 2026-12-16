@@ -171,6 +171,7 @@ export function useConnected(raw: Player): Player & { remote: RemoteDevice | nul
       toggleShuffle: () => go({ cmd: 'shuffle' }),
       cycleRepeat: () => go({ cmd: 'repeat' }),
       jumpTo: () => {},
+      moveInQueue: () => {},
     };
     return { state, controls, remote };
   }, [raw, remote]);

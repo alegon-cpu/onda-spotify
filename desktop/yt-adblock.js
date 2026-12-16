@@ -108,7 +108,7 @@
     if (!mp || typeof mp.setPlaybackQualityRange !== 'function') return;
     try {
       var q = mp.getPlaybackQuality ? mp.getPlaybackQuality() : '';
-      if (wantSmall && q !== 'tiny' && q !== 'small') mp.setPlaybackQualityRange('tiny', 'small');
+      if (wantSmall && q !== 'tiny') mp.setPlaybackQualityRange('tiny', 'tiny');
       else if (!wantSmall && (q === 'tiny' || q === 'small')) mp.setPlaybackQualityRange('auto', 'auto');
     } catch (e) {}
   }

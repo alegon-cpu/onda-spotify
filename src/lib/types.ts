@@ -78,6 +78,13 @@ export interface Settings {
   dataSaver: 'auto' | 'on' | 'off';
   /** App de PC: igualar el volumen entre canciones */
   normalize: boolean;
+  /** ecualizador de las apps, en dB (-12…12) */
+  eqBass?: number;
+  eqTreble?: number;
+  /** app de PC: al cerrar la ventana, Onda sigue en la bandeja del sistema */
+  closeToTray?: boolean;
+  /** avisos del sistema (alguien te sigue…) */
+  notifications?: boolean;
   /** Tema: oscuro, claro o el del sistema */
   theme: 'dark' | 'light' | 'system';
   /** Color propio (cuando accent es 'propio'), en #rrggbb */

@@ -67,6 +67,33 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    /** Enlace de Onda con el que se ha abierto la app (canción, sala o perfil), o null. */
+    private static String ondaLink(android.content.Intent i) {
+        if (i == null || !android.content.Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null) return null;
+        android.net.Uri u = i.getData();
+        String host = u.getHost();
+        if (!"https".equals(u.getScheme()) || u.getQuery() == null) return null;
+        if (!"onda-app.vercel.app".equals(host) && !"onda-spotify.vercel.app".equals(host)) return null;
+        // la app funciona siempre en la dirección de antes (ahí están sus datos): se cambia el host
+        return u.buildUpon().authority("onda-spotify.vercel.app").build().toString();
+    }
+
+    /** Con Onda ya abierta: la página recoge el enlace sin recargarse (la música no se corta). */
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        String link = ondaLink(intent);
+        if (link == null || bridge == null) return;
+        String js = "window.__ondaOpen ? window.__ondaOpen(" + org.json.JSONObject.quote(link) + ") : 0";
+        bridge.getWebView().evaluateJavascript(js, null);
+    }
+
+    /** Recién abierta con un enlace: se carga esa dirección en vez de la de siempre. */
+    private void openLaunchLink() {
+        String link = ondaLink(getIntent());
+        if (link != null && bridge != null) bridge.getWebView().loadUrl(link);
+    }
+
     @Override
     protected void load() {
         final Bridge old = orphan;
@@ -74,6 +101,7 @@ public class MainActivity extends BridgeActivity {
             super.load();
             enableAdblock();
             alwaysFresh();
+            openLaunchLink();
             return;
         }
         orphan = null;
@@ -85,6 +113,7 @@ public class MainActivity extends BridgeActivity {
             super.load();
             enableAdblock();
             alwaysFresh();
+            openLaunchLink();
         };
         old.getWebView().evaluateJavascript("window.__ondaHandoff ? window.__ondaHandoff() : 0", (v) -> start.run());
         new Handler(Looper.getMainLooper()).postDelayed(start, 1500);

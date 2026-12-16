@@ -29,3 +29,5 @@ export const RadioIcon = P('M3.2 7.6 17.8 2l.7 1.9L8.6 7.7H20a1 1 0 0 1 1 1V20a1
 export const ExpandIcon = P('M4 4h7v2H7.4l4.3 4.3-1.4 1.4L6 7.4V11H4V4Zm16 16h-7v-2h3.6l-4.3-4.3 1.4-1.4 4.3 4.3V13h2v7Z');
 export const ImportIcon = P('M11 3h2v9.6l3.3-3.3 1.4 1.4L12 16.4l-5.7-5.7 1.4-1.4 3.3 3.3V3ZM4 15h2v4h12v-4h2v6H4v-6Z');
 export const FriendsIcon = P('M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm7.5 1a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM9 13c3.9 0 7 1.8 7 4.5V20H2v-2.5C2 14.8 5.1 13 9 13Zm0 2c-2.9 0-5 1.2-5 2.5v.5h10v-.5C14 16.2 11.9 15 9 15Zm8.3-1.4c2.7.3 4.7 1.7 4.7 3.6V20h-4v-2.5c0-1.5-.3-2.7-.7-3.9Z');
+/** Mini reproductor: ventana pequeña encima de todo */
+export const MiniPlayerIcon = P('M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm1 2v10h16V7H4Zm8 4h7v5h-7v-5Z');

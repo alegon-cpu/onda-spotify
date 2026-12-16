@@ -7,7 +7,7 @@ import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { useRouter } from '../hooks/useRouter';
 import { PlayIcon } from '../components/Icons';
 import { TogetherCard } from '../components/Together';
-import { SITE, shareLink, PENDING_ROOM } from '../lib/deepLink';
+import { SITE, shareLink, PENDING_ROOM, PENDING_USER, profileLink } from '../lib/deepLink';
 
 /** Invitar a alguien a Onda (con tu @usuario, para que te añada) */
 function InviteButton({ username }: { username?: string }) {
@@ -17,7 +17,7 @@ function InviteButton({ username }: { username?: string }) {
       <button
         className="btn btn-outline btn-sm"
         onClick={async () => {
-          const r = await shareLink(username ? `Vente a Onda y añádeme: soy @${username}` : 'Prueba Onda, música gratis con letras, listas y escuchar juntos', SITE);
+          const r = await shareLink(username ? `Vente a Onda y sígueme: soy @${username}` : 'Prueba Onda, música gratis con letras, listas y escuchar juntos', username ? profileLink(username) : SITE);
           if (r === 'copied') setMsg('Enlace copiado.');
         }}
       >
@@ -45,7 +45,11 @@ export function FriendsView() {
   const { controls } = usePlayerCtx();
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
+  // enlace de perfil de alguien (?u=usuario): su @ listo para seguirle
+  const [query, setQuery] = useState(() => {
+    const u = sessionStorage.getItem(PENDING_USER);
+    return u ? `@${u}` : '';
+  });
   const [adding, setAdding] = useState(false);
   const [addMsg, setAddMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [, tick] = useState(0);
@@ -68,6 +72,8 @@ export function FriendsView() {
           <p>
             {sessionStorage.getItem(PENDING_ROOM)
               ? `Te han invitado a escuchar juntos (sala ${sessionStorage.getItem(PENDING_ROOM)}). Entra en tu cuenta para unirte.`
+              : sessionStorage.getItem(PENDING_USER)
+              ? `@${sessionStorage.getItem(PENDING_USER)} te ha invitado a Onda. Entra en tu cuenta (o créala) para seguirle.`
               : 'Entra en tu cuenta para añadir amigos y ver qué están escuchando.'}
           </p>
           {cloudEnabled && (
@@ -88,6 +94,7 @@ export function FriendsView() {
       if (!p) setAddMsg({ ok: false, text: `No hay nadie con el usuario @${query.replace(/^@/, '')}.` });
       else {
         await follow(p.uid);
+        sessionStorage.removeItem(PENDING_USER);
         setAddMsg({ ok: true, text: `Ahora sigues a ${p.name || '@' + p.username}.` });
         setQuery('');
       }
@@ -111,6 +118,9 @@ export function FriendsView() {
         </p>
       )}
 
+      {query && query === `@${sessionStorage.getItem(PENDING_USER)}` && (
+        <p className="small">Te han invitado: pulsa <b>Añadir</b> para seguir a {query}.</p>
+      )}
       <form className="friend-add" onSubmit={add}>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="@usuario de tu amigo" aria-label="Usuario de tu amigo" maxLength={21} />
         <button className="btn btn-primary btn-sm" disabled={adding || !query.trim()}>

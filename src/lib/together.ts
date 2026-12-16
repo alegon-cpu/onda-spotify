@@ -77,6 +77,11 @@ function stopWatching() {
   unsub = null;
 }
 
+/** Una sala sin cambios en un día se da por abandonada (cualquiera la puede borrar). */
+const STALE_MS = 24 * 3600_000;
+/** Para la limpieza automática de Firestore (TTL): la sala se borra sola 2 días después del último cambio. */
+const expireAt = (fs: typeof import('firebase/firestore')) => fs.Timestamp.fromMillis(Date.now() + 2 * 24 * 3600_000);
+
 /** Crea una sala con lo que suena ahora. Devuelve el código. */
 export async function createRoom(track: Track | null, pos: number, playing: boolean) {
   try {
@@ -88,10 +93,17 @@ export async function createRoom(track: Track | null, pos: number, playing: bool
 async function createRoomRaw(track: Track | null, pos: number, playing: boolean) {
   const { db, fs, uid } = await cloudDb();
   await leaveRoom();
+  // salas tuyas que se quedaron abiertas (se cerró la app sin salir): fuera
+  try {
+    const old = await fs.getDocs(fs.query(fs.collection(db, 'rooms'), fs.where('host', '==', uid)));
+    await Promise.all(old.docs.map((d) => fs.deleteDoc(d.ref)));
+  } catch {
+    /* no pasa nada: caducan solas */
+  }
   let id = newCode();
   for (let i = 0; i < 4 && (await fs.getDoc(fs.doc(db, 'rooms', id))).exists(); i++) id = newCode();
   const room: Omit<Room, 'id'> = { host: uid, hostName: myName(), track: track ? plain(track) : null, pos, playing, members: { [uid]: myName() }, updatedAt: Date.now() };
-  await fs.setDoc(fs.doc(db, 'rooms', id), room);
+  await fs.setDoc(fs.doc(db, 'rooms', id), { ...room, expireAt: expireAt(fs) });
   set({ room: { id, ...room }, role: 'host', receivedAt: Date.now(), error: '' });
   await watch(id, 'host');
   return id;
@@ -111,6 +123,11 @@ async function joinRoomRaw(code: string) {
   const ref = fs.doc(db, 'rooms', id);
   const snap = await fs.getDoc(ref);
   if (!snap.exists()) throw new Error('No hay ninguna sala con ese código.');
+  if (Date.now() - Number(snap.data().updatedAt ?? 0) > STALE_MS) {
+    // nadie la usa desde hace más de un día: se borra (las reglas lo dejan) y no se entra
+    await fs.deleteDoc(ref).catch(() => {});
+    throw new Error('Esa sala ya no existe: lleva más de un día sin usarse.');
+  }
   await leaveRoom();
   await fs.updateDoc(ref, { [`members.${uid}`]: myName() });
   await watch(id, 'guest');
@@ -137,7 +154,7 @@ export async function hostUpdate(track: Track | null, pos: number, playing: bool
   if (!room || role !== 'host') return;
   try {
     const { db, fs } = await cloudDb();
-    await fs.updateDoc(fs.doc(db, 'rooms', room.id), { track: track ? plain(track) : null, pos: Math.round(pos), playing, updatedAt: Date.now() });
+    await fs.updateDoc(fs.doc(db, 'rooms', room.id), { track: track ? plain(track) : null, pos: Math.round(pos), playing, updatedAt: Date.now(), expireAt: expireAt(fs) });
   } catch {
     set({ error: 'No se ha podido avisar a la sala.' });
   }

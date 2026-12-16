@@ -13,8 +13,8 @@ android {
     defaultConfig {
         applicationId "app.onda.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 19
-        versionName "2.1.1"
+        versionCode 20
+        versionName "2.2.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,8 +22,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Firma siempre con la misma clave (copia guardada en keys/, fuera de git): si se firmara con
+    // otra, Android no dejaría actualizar la app instalada. Sin el archivo, la de este PC.
+    def ondaKey = file('../keys/onda.keystore')
+    signingConfigs {
+        onda {
+            storeFile ondaKey.exists() ? ondaKey : file(System.getProperty('user.home') + '/.android/debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.onda
+        }
         release {
+            signingConfig signingConfigs.onda
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

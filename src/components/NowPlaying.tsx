@@ -20,6 +20,50 @@ import { Art } from './Art';
 import { knownArt } from '../lib/artwork';
 import { VersionsSheet } from './Versions';
 import { versionsFor } from '../lib/youtube';
+import { setSleep, useSleep } from '../lib/sleepTimer';
+
+/** Temporizador para dormir: para la música en X minutos o al acabar la canción. */
+function SleepChip() {
+  const sleep = useSleep();
+  const [open, setOpen] = useState(false);
+  const [, tick] = useState(0);
+  // solo con el menú o el chip a la vista se refresca cada 30 s lo que queda
+  useEffect(() => {
+    if (sleep.kind !== 'at') return;
+    const iv = window.setInterval(() => tick((x) => x + 1), 30_000);
+    return () => window.clearInterval(iv);
+  }, [sleep.kind]);
+  const label =
+    sleep.kind === 'at' ? `Para en ${Math.max(1, Math.round((sleep.at - Date.now()) / 60_000))} min` : sleep.kind === 'track' ? 'Para al acabar esta' : 'Temporizador';
+  const pick = (v: number | 'track' | 'off') => {
+    setSleep(v);
+    setOpen(false);
+  };
+  return (
+    <span className="sleep-wrap">
+      <button className={`chip ${sleep.kind !== 'off' ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        🌙 {label}
+      </button>
+      {open && (
+        <div className="sleep-menu" role="menu">
+          {[15, 30, 45, 60].map((m) => (
+            <button key={m} role="menuitem" onClick={() => pick(m)}>
+              En {m} minutos
+            </button>
+          ))}
+          <button role="menuitem" onClick={() => pick('track')}>
+            Al acabar esta canción
+          </button>
+          {sleep.kind !== 'off' && (
+            <button role="menuitem" onClick={() => pick('off')}>
+              Quitar temporizador
+            </button>
+          )}
+        </div>
+      )}
+    </span>
+  );
+}
 
 /** Vídeos descartados con «Esta no es» en esta sesión, para no volver a ofrecerlos. */
 const rejected = new Map<string, Set<string>>();
@@ -80,31 +124,105 @@ export function QueueList({ onPick }: { onPick?: () => void }) {
       </h4>
       {!upNext.length && <p className="muted small">La cola está vacía. {autoplay ? 'Seguiremos con canciones parecidas.' : ''}</p>}
       {upNext.map(({ t, i }) => (
-        <div
+        <QueueRow
           key={`${trackKey(t)}-${i}`}
-          className="q-row"
-          onClick={() => {
+          t={t}
+          i={i}
+          first={state.index + 1}
+          last={state.queue.length - 1}
+          onPick={() => {
             controls.jumpTo(i);
             onPick?.();
           }}
-        >
-          <Art t={t} px={144} />
-          <div className="row-text">
-            <span className="row-title">{t.title}</span>
-            <span className="row-artist">{t.artist}</span>
-          </div>
-          <button
-            className="icon-btn sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              controls.removeFromQueue(i);
-            }}
-            aria-label="Quitar de la cola"
-          >
-            ✕
-          </button>
-        </div>
+          onRemove={() => controls.removeFromQueue(i)}
+          onMove={(to) => controls.moveInQueue(i, to)}
+        />
       ))}
+    </div>
+  );
+}
+
+/**
+ * Una canción de «A continuación»: se arrastra por el asa (≡) para cambiarla de sitio y se
+ * desliza hacia la izquierda para quitarla. Solo escucha el dedo mientras se toca: no gasta nada.
+ */
+function QueueRow(props: { t: Track; i: number; first: number; last: number; onPick: () => void; onRemove: () => void; onMove: (to: number) => void }) {
+  const { t, i, first, last, onPick, onRemove, onMove } = props;
+  const [dy, setDy] = useState(0);
+  const [dx, setDx] = useState(0);
+  const g = useRef<{ x: number; y: number; h: number; mode: 'drag' | 'swipe' | null; id: number } | null>(null);
+  const moved = useRef(false);
+  const down = (mode: 'drag' | 'swipe') => (e: React.PointerEvent<HTMLElement>) => {
+    if (mode === 'swipe' && e.pointerType === 'mouse') return;
+    const row = (e.currentTarget.closest('.q-row') as HTMLElement | null) ?? e.currentTarget;
+    g.current = { x: e.clientX, y: e.clientY, h: row.offsetHeight || 56, mode, id: e.pointerId };
+    moved.current = false;
+    if (mode === 'drag') {
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+  };
+  const move = (e: React.PointerEvent) => {
+    const s = g.current;
+    if (!s || s.id !== e.pointerId) return;
+    const mx = e.clientX - s.x, my = e.clientY - s.y;
+    if (s.mode === 'drag') {
+      moved.current = true;
+      setDy(my);
+    } else if (Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.5) {
+      moved.current = true;
+      setDx(Math.min(0, mx));
+    }
+  };
+  const up = (e: React.PointerEvent) => {
+    const s = g.current;
+    g.current = null;
+    if (!s || s.id !== e.pointerId) return;
+    if (s.mode === 'drag') {
+      const to = Math.max(first, Math.min(last, i + Math.round(dy / s.h)));
+      setDy(0);
+      if (to !== i) onMove(to);
+    } else {
+      if (dx < -110) onRemove();
+      setDx(0);
+    }
+  };
+  const style = dy ? { transform: `translateY(${dy}px)`, zIndex: 2, position: 'relative' as const } : dx ? { transform: `translateX(${dx}px)`, opacity: Math.max(0.3, 1 + dx / 220) } : undefined;
+  return (
+    <div
+      className={`q-row ${dy ? 'dragging' : ''}`}
+      style={style}
+      onClick={() => !moved.current && onPick()}
+      onPointerDown={down('swipe')}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+    >
+      <Art t={t} px={144} />
+      <div className="row-text">
+        <span className="row-title">{t.title}</span>
+        <span className="row-artist">{t.artist}</span>
+      </div>
+      <button
+        className="icon-btn sm"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+        aria-label="Quitar de la cola"
+      >
+        ✕
+      </button>
+      <span
+        className="q-handle"
+        role="button"
+        aria-label="Arrastra para cambiar de sitio"
+        title="Arrastra para cambiar de sitio"
+        onPointerDown={down('drag')}
+        onClick={(e) => e.stopPropagation()}
+      >
+        ≡
+      </span>
     </div>
   );
 }
@@ -296,6 +414,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
               <button className="chip" onClick={() => void controls.startRadio(t)}>
                 <RadioIcon size={16} /> Radio de la canción
               </button>
+              <SleepChip />
               {t.albumId && (
                 <button
                   className="chip"

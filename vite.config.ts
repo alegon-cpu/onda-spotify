@@ -2,6 +2,8 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
+// Versión de la app instalada (PC y Android): solo sube cuando cambia su código, no con cada cambio web
+import appPkg from './desktop/package.json' with { type: 'json' };
 import changelog from './src/changelog.json' with { type: 'json' };
 
 // /version.json: la versión publicada y sus novedades. La app la mira para saber si hay que actualizar.
@@ -13,7 +15,7 @@ const versionFile = (): Plugin => {
     JSON.stringify({
       version: pkg.version,
       notes: changelog.find((c) => c.version === pkg.version)?.notes ?? [],
-      app: { apk: REL + 'Onda.apk', exe: REL + 'Onda-Setup.exe' },
+      app: { version: appPkg.version, apk: REL + 'Onda.apk', exe: REL + 'Onda-Setup.exe' },
     });
   return {
     name: 'onda-version',

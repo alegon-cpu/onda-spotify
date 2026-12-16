@@ -2,6 +2,8 @@ import { useRef, useState, type ReactNode } from 'react';
 import { InstallButton } from '../components/InstallSection';
 import { clearCaches, clearHistory, exportData, favoritesStore, importData, playlistsStore, playsStore, settingsStore, updateSettings, useStore } from '../lib/store';
 import { apiKeyFromEnv } from '../lib/youtube';
+import { canEq } from '../hooks/usePlayer';
+import { askNotifyPermission, canNotify } from '../lib/notify';
 import { appAtLeast, desktop, isDesktopApp, isIOS, isMobile, isStandalone, isNativeApp, isAndroid } from '../lib/device';
 import { nativeMedia } from '../lib/nativeMedia';
 import { buildHome } from '../lib/recs';
@@ -34,6 +36,38 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
   );
 }
 
+/** Ecualizador sencillo: graves y agudos, con unos ajustes rápidos. */
+const EQ_PRESETS: [string, number, number][] = [
+  ['Normal', 0, 0],
+  ['Más graves', 6, 0],
+  ['Voces claras', -2, 4],
+  ['Más agudos', 0, 6],
+];
+function EqRow({ bass, treble }: { bass: number; treble: number }) {
+  const slider = (label: string, v: number, key: 'eqBass' | 'eqTreble') => (
+    <label className="eq-slider">
+      <span>{label}</span>
+      <input type="range" min={-12} max={12} step={1} value={v} onChange={(e) => updateSettings({ [key]: Number(e.target.value) })} aria-label={label} />
+      <span className="eq-val">{v > 0 ? `+${v}` : v} dB</span>
+    </label>
+  );
+  return (
+    <Row title="Ecualizador" desc="Sube o baja los graves y los agudos.">
+      <div className="eq-box">
+        <div className="seg">
+          {EQ_PRESETS.map(([l, b, t]) => (
+            <button key={l} className={bass === b && treble === t ? 'on' : ''} onClick={() => updateSettings({ eqBass: b, eqTreble: t })}>
+              {l}
+            </button>
+          ))}
+        </div>
+        {slider('Graves', bass, 'eqBass')}
+        {slider('Agudos', treble, 'eqTreble')}
+      </div>
+    </Row>
+  );
+}
+
 function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button role="switch" aria-checked={checked} aria-label={label} className={`toggle ${checked ? 'on' : ''}`} onClick={() => onChange(!checked)}>
@@ -44,6 +78,8 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 
 export function SettingsView() {
   const [checking, setChecking] = useState(false);
+  // en Android (app) el permiso ya está; en el navegador hay que haberlo dado
+  const [notifyGranted, setNotifyGranted] = useState(() => !('Notification' in window) || Notification.permission === 'granted' || (isNativeApp && isAndroid));
   const s = useStore(settingsStore);
   const plays = useStore(playsStore);
   const favs = useStore(favoritesStore);
@@ -127,9 +163,6 @@ export function SettingsView() {
         <Row title="Colores según la portada" desc="Las cabeceras y la pantalla Reproduciendo toman el color de la canción.">
           <Toggle label="Colores dinámicos" checked={s.dynamicColor} onChange={(v) => updateSettings({ dynamicColor: v })} />
         </Row>
-        <Row title="Ver el vídeo" desc="Apagado se ve la portada de la canción en lugar del vídeo, y gasta menos batería.">
-          <Toggle label="Ver el vídeo" checked={!!s.showVideo} onChange={(v) => updateSettings({ showVideo: v })} />
-        </Row>
         <Row title="Panel de la derecha" desc="Lo que enseña el panel Reproduciendo en el ordenador.">
           <div className="seg">
             {(
@@ -171,12 +204,33 @@ export function SettingsView() {
         <Row title="Reproducción automática" desc="Al acabar la cola, sigue con canciones parecidas.">
           <Toggle label="Reproducción automática" checked={s.autoplay} onChange={(v) => updateSettings({ autoplay: v })} />
         </Row>
+        {canNotify() && (
+          <Row title="Avisos" desc="Te avisa cuando alguien empieza a seguirte, aunque Onda esté en segundo plano.">
+            <Toggle
+              label="Avisos"
+              checked={s.notifications !== false && notifyGranted}
+              onChange={async (v) => {
+                if (!v) return updateSettings({ notifications: false });
+                const ok = await askNotifyPermission();
+                setNotifyGranted(ok);
+                updateSettings({ notifications: ok });
+                if (!ok) flash('El navegador no deja mandar avisos: actívalos en sus permisos.');
+              }}
+            />
+          </Row>
+        )}
+        {desktop?.setCloseToTray && (
+          <Row title="Al cerrar, seguir en la bandeja" desc="Cerrar la ventana no para la música: Onda se queda junto al reloj de Windows. Para cerrarla del todo, clic derecho en su icono → Cerrar Onda. Atajos: Ctrl+Alt+Espacio (pausa), Ctrl+Alt+→ y ← (siguiente y anterior).">
+            <Toggle label="Seguir en la bandeja" checked={!!s.closeToTray} onChange={(v) => updateSettings({ closeToTray: v })} />
+          </Row>
+        )}
         {isDesktopApp && appAtLeast('2.0.0') && (
           <Row title="Igualar volumen" desc="Sube las canciones que suenan bajas y baja las que suenan muy altas, para no tener que tocar el volumen.">
             <Toggle label="Igualar volumen" checked={s.normalize !== false} onChange={(v) => updateSettings({ normalize: v })} />
           </Row>
         )}
-        <Row title="Ahorro de datos" desc={`Pide a YouTube la calidad más baja (la música suena igual) y busca menos canciones por adelantado.${isMobile ? ' «Automático» lo activa con datos móviles.' : ''}`}>
+        {canEq && <EqRow bass={s.eqBass ?? 0} treble={s.eqTreble ?? 0} />}
+        <Row title="Ahorro de datos" desc={`Busca menos canciones por adelantado y gasta menos datos.${isMobile ? ' «Automático» lo activa con datos móviles.' : ''}`}>
           <div className="seg">
             {(
               [

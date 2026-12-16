@@ -9,6 +9,7 @@
 //   users/{uid}/devices|commands tus aparatos y sus órdenes (privado, ver remote.ts)
 import { useSyncExternalStore } from 'react';
 import type { Auth, User } from 'firebase/auth';
+import { appHidden } from './visibility';
 import type { Firestore, Unsubscribe } from 'firebase/firestore';
 
 const env = import.meta.env;
@@ -399,6 +400,8 @@ function startFollowers(db: Firestore, fs: typeof import('firebase/firestore'), 
       })
       .catch(() => {});
   let seq = 0;
+  // la primera vez en este aparato no se avisa de los seguidores que ya tenías
+  if (!localStorage.getItem(`onda.followersNotified.${me}`)) localStorage.setItem(`onda.followersNotified.${me}`, String(Date.now()));
   followersStop = fs.onSnapshot(
     fs.collection(db, 'users', me, 'followers'),
     async (snap) => {
@@ -412,6 +415,15 @@ function startFollowers(db: Firestore, fs: typeof import('firebase/firestore'), 
       if (!list || my !== seq) return;
       followers = list.filter((x): x is Follower => !!x).sort((a, b) => b.since - a.since);
       emitFollowers();
+      // aviso del sistema por los seguidores nuevos (una vez cada uno, y solo con Onda escondida)
+      const NOTIFIED = `onda.followersNotified.${me}`;
+      const last = Number(localStorage.getItem(NOTIFIED) || 0);
+      const fresh = followers.filter((f) => f.since > Math.max(last, followersSeen));
+      if (followers[0]) localStorage.setItem(NOTIFIED, String(Math.max(last, followers[0].since)));
+      if (!fresh.length || !appHidden()) return;
+      const { notify } = await import('./notify');
+      const who = fresh[0].name || 'Alguien';
+      void notify(fresh.length === 1 ? `${who} te sigue` : `${who} y ${fresh.length - 1} más te siguen`, 'Ábrelo en Amigos para seguirle también.');
     },
     () => {
       /* sin reglas nuevas todavía: la lista se queda vacía */
