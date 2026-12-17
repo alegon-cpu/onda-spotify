@@ -1,5 +1,12 @@
 [
   {
+    "version": "3.0.2",
+    "notes": [
+      "Con el menú de una canción abierto, la página de detrás ya no se mueve con la rueda",
+      "El menú de las canciones de abajo sale pegado a la canción (encima de ella), sin irse arriba del todo; si no cabe, se puede bajar dentro del propio menú"
+    ]
+  },
+  {
     "version": "3.0.1",
     "notes": [
       "Menú de los 3 puntos nuevo en el PC: sale junto al botón (o donde hagas clic derecho), con iconos y teclas: F favoritos, L lista, S siguiente, C cola, R radio, A artista, D álbum, Y YouTube Music, E compartir, Supr quitar",

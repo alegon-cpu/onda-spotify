@@ -47,7 +47,7 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
   const { state, controls } = usePlayerCtx();
   const favs = useStore(favoritesStore);
   const { go } = useRouter();
-  const [menu, setMenu] = useState<{ t: Track; i: number; at?: { x: number; y: number } } | null>(null);
+  const [menu, setMenu] = useState<{ t: Track; i: number; at?: MenuAt } | null>(null);
   const curKey = state.current ? trackKey(state.current) : '';
   const favKeys = new Set(favs.map(trackKey));
   // Listas largas: se pintan por tandas según bajas, no las 1000 canciones de golpe
@@ -87,7 +87,7 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
                 } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
                   e.preventDefault();
                   const r = e.currentTarget.getBoundingClientRect();
-                  setMenu({ t, i, at: { x: r.left + 48, y: r.bottom } });
+                  setMenu({ t, i, at: { x: r.left + 48, y: r.bottom, up: r.top } });
                 } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   e.preventDefault();
                   const next = (e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling) as HTMLElement | null;
@@ -144,7 +144,7 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
                 onClick={(e) => {
                   e.stopPropagation();
                   const r = e.currentTarget.getBoundingClientRect();
-                  setMenu({ t, i, at: { x: r.right, y: r.bottom + 4 } });
+                  setMenu({ t, i, at: { x: r.right, y: r.bottom + 4, up: r.top - 4 } });
                 }}
                 aria-label={`Más opciones de «${t.title}»`}
                 aria-haspopup="menu"
@@ -168,6 +168,9 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
     </>
   );
 }
+
+/** Dónde abrir el menú: debajo de y o, si no cabe, encima de up (por defecto, encima de y). */
+type MenuAt = { x: number; y: number; up?: number };
 
 type MenuItem = {
   id: string;
@@ -196,7 +199,7 @@ export function TrackMenu({
   onRemove?: () => void;
   removeLabel?: string;
   /** dónde abrirlo (clic derecho o el botón de los 3 puntos) */
-  at?: { x: number; y: number };
+  at?: MenuAt;
 }) {
   const { controls } = usePlayerCtx();
   const playlists = useStore(playlistsStore);
@@ -205,7 +208,7 @@ export function TrackMenu({
   const [picking, setPicking] = useState(false);
   const [filter, setFilter] = useState('');
   const box = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight?: number } | null>(null);
   const [popover] = useState(asPopover);
   const fav = favs.some((f) => trackKey(f) === trackKey(t));
   const close = useRef(onClose);
@@ -259,15 +262,22 @@ export function TrackMenu({
     const el = box.current;
     if (!popover || !el) return;
     const w = el.offsetWidth;
-    const h = el.offsetHeight;
+    const h = el.scrollHeight;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const M = 8;
     const x = at?.x ?? (vw - w) / 2;
-    const y = at?.y ?? (vh - h) / 2;
-    setPos({
-      left: Math.max(8, Math.min(x + w > vw - 8 ? x - w : x, vw - w - 8)),
-      top: Math.max(8, Math.min(y + h > vh - 8 ? y - h : y, vh - h - 8)),
-    });
+    const left = Math.max(M, Math.min(x + w > vw - M ? x - w : x, vw - w - M));
+    if (!at) return setPos({ left, top: Math.max(M, (vh - h) / 2), maxHeight: vh - 2 * M });
+    // debajo de la canción si cabe; si no, encima, pegado a ella; si no cabe en ninguno de los
+    // dos, en el lado con más sitio y con scroll dentro (nunca se va al otro extremo de la ventana)
+    const up = at.up ?? at.y;
+    const below = vh - M - at.y;
+    const above = up - M;
+    if (h <= below) setPos({ left, top: at.y });
+    else if (h <= above) setPos({ left, top: up - h });
+    else if (below >= above) setPos({ left, top: at.y, maxHeight: below });
+    else setPos({ left, top: M, maxHeight: above });
   }, [popover, at, picking, shownLists.length]);
 
   // el foco entra en el menú (primera opción, o el buscador de listas), ya colocado y visible
@@ -279,19 +289,28 @@ export function TrackMenu({
     first?.focus({ preventScroll: true });
   }, [picking, placed]);
 
-  // cerrar si cambia el tamaño de la ventana o mueves la rueda fuera del menú
-  // (no con cualquier scroll: la cola se mueve sola al cambiar de canción)
+  // con el menú abierto la página de detrás no se mueve (la rueda solo mueve el menú, si es largo);
+  // y se cierra si cambia el tamaño de la ventana
   useEffect(() => {
     if (!popover) return;
-    const shut = (e: Event) => {
-      if (e.type === 'wheel' && box.current?.contains(e.target as Node)) return;
-      close.current();
+    const shut = () => close.current();
+    const block = (e: WheelEvent) => {
+      const el = box.current;
+      if (el && el.contains(e.target as Node)) {
+        // dentro del menú: que su lista se mueva, pero sin pasar el movimiento a la página al llegar al final
+        const sc = (e.target as HTMLElement).closest('.mi-lists') ?? el;
+        const atTop = sc.scrollTop <= 0 && e.deltaY < 0;
+        const atEnd = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1 && e.deltaY > 0;
+        if (atTop || atEnd) e.preventDefault();
+        return;
+      }
+      e.preventDefault();
     };
     window.addEventListener('resize', shut);
-    window.addEventListener('wheel', shut, { capture: true, passive: true });
+    window.addEventListener('wheel', block, { capture: true, passive: false });
     return () => {
       window.removeEventListener('resize', shut);
-      window.removeEventListener('wheel', shut, { capture: true });
+      window.removeEventListener('wheel', block, { capture: true });
     };
   }, [popover]);
 
@@ -436,7 +455,7 @@ export function TrackMenu({
           aria-label={`Opciones de «${t.title}»`}
           onKeyDown={onKey}
           onContextMenu={(e) => e.preventDefault()}
-          style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}
+          style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : { visibility: 'hidden', left: 0, top: 0 }}
         >
           {body}
         </div>
