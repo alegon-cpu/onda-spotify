@@ -44,6 +44,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OndaMediaPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        letScreenSleep();
         // Atrás: cierra lo abierto o vuelve a la pantalla anterior; en Inicio, Onda pasa a segundo plano
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -142,6 +143,31 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
+     * La pantalla se apaga sola como en cualquier app (según el tiempo de pantalla del móvil).
+     * Android deja la pantalla encendida mientras suena un vídeo, y la música de Onda sale de un
+     * vídeo de YouTube que no se ve: para eso mete en el WebView una vista que pide «no apagar la
+     * pantalla». Aquí, en cuanto aparece, se le quita esa petición. La música sigue sonando con la
+     * pantalla apagada (eso lo lleva el servicio de música).
+     */
+    private void letScreenSleep() {
+        if (getBridge() == null) return;
+        WebView wv = getBridge().getWebView();
+        wv.setKeepScreenOn(false);
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        wv.setOnHierarchyChangeListener(new android.view.ViewGroup.OnHierarchyChangeListener() {
+            @Override
+            public void onChildViewAdded(android.view.View parent, android.view.View child) {
+                child.setKeepScreenOn(false);
+                // la petición llega justo después de añadir la vista
+                parent.post(() -> child.setKeepScreenOn(false));
+            }
+
+            @Override
+            public void onChildViewRemoved(android.view.View parent, android.view.View child) {}
+        });
+    }
+
+    /**
      * La app carga siempre la última versión publicada de Onda: quita la caché sin conexión de la web
      * (que podía dejar abierta una versión vieja) y, al instalar una versión nueva del .apk, la caché.
      */
@@ -175,12 +201,18 @@ public class MainActivity extends BridgeActivity {
         Bridge bridge = getBridge();
         WebView webView = bridge.getWebView();
 
+        final ImageCache images = new ImageCache(getApplicationContext());
         webView.setWebViewClient(
             new BridgeWebViewClient(bridge) {
                 @Override
                 public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                     if (isAd(request.getUrl().getHost(), request.getUrl().getPath())) {
                         return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
+                    }
+                    // portadas: desde el móvil si ya se bajaron
+                    if (ImageCache.handles(request.getUrl())) {
+                        WebResourceResponse r = images.get(request);
+                        if (r != null) return r;
                     }
                     return super.shouldInterceptRequest(view, request);
                 }

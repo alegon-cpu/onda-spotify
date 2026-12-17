@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { reportError } from '../lib/report';
 
 /**
  * Si una pantalla falla al dibujarse, en vez de quedarse todo en blanco se ve un aviso con
@@ -13,6 +14,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; whole?: bool
 
   componentDidCatch(error: Error) {
     console.error('Onda:', error);
+    reportError(error, this.props.whole ? 'app' : 'pantalla');
   }
 
   render() {

@@ -44,6 +44,8 @@ public class OndaMediaPlugin extends Plugin {
         Double p = call.getDouble("positionMs");
         i.durationMs = d != null ? d.longValue() : 0;
         i.positionMs = p != null ? p.longValue() : 0;
+        i.next = call.getString("next", "");
+        i.resumeOnPlug = Boolean.TRUE.equals(call.getBoolean("resumeOnPlug", false));
         MediaService.update(getContext(), i);
         call.resolve();
     }

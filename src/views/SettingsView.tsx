@@ -16,6 +16,7 @@ import { useAccount } from '../lib/cloud';
 import { syncStatus } from '../lib/sync';
 import { useSyncExternalStore } from 'react';
 import { checkForUpdate } from '../components/UpdatePrompt';
+import { applyLang, currentLang } from '../lib/i18n';
 
 function SyncBadge() {
   const st = useSyncExternalStore(syncStatus.subscribe, syncStatus.get);
@@ -111,7 +112,7 @@ export function SettingsView() {
         <AccountCard />
         {account.status !== 'in' && (
           <Row title="Tu nombre" desc="Para saludarte en Inicio.">
-            <input className="text-in" value={s.greetingName} placeholder="Opcional" onChange={(e) => updateSettings({ greetingName: e.target.value })} maxLength={24} />
+            <input className="text-in" aria-label="Tu nombre para el saludo" value={s.greetingName} placeholder="Opcional" onChange={(e) => updateSettings({ greetingName: e.target.value })} maxLength={24} />
           </Row>
         )}
         <div className="stats-row">
@@ -191,6 +192,45 @@ export function SettingsView() {
             <Visualizer bars={40} height={56} />
           </div>
         )}
+        <Row title="Idioma · Language">
+          <div className="seg">
+            {(
+              [
+                ['es', 'Español'],
+                ['en', 'English'],
+              ] as const
+            ).map(([v, l]) => (
+              <button
+                key={v}
+                className={currentLang() === v ? 'on' : ''}
+                onClick={() => {
+                  updateSettings({ lang: v });
+                  applyLang();
+                }}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </Row>
+        {!isMobile && (
+          <Row title="Fotogramas por segundo" desc="Lo fluidas que van las animaciones de Onda (visualizador y luces). Más FPS se ve más suave pero gasta más.">
+            <div className="seg">
+              {(
+                [
+                  [30, '30'],
+                  [60, '60'],
+                  [120, '120'],
+                  [0, 'Máx.'],
+                ] as const
+              ).map(([v, l]) => (
+                <button key={v} className={(s.fps ?? 30) === v ? 'on' : ''} onClick={() => updateSettings({ fps: v })}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </Row>
+        )}
         <Row title="Modo compacto" desc="Listas más apretadas, cabe más en pantalla.">
           <Toggle label="Modo compacto" checked={s.compact} onChange={(v) => updateSettings({ compact: v })} />
         </Row>
@@ -204,6 +244,14 @@ export function SettingsView() {
         <Row title="Reproducción automática" desc="Al acabar la cola, sigue con canciones parecidas.">
           <Toggle label="Reproducción automática" checked={s.autoplay} onChange={(v) => updateSettings({ autoplay: v })} />
         </Row>
+        <Row title="Seguir por donde ibas" desc="En canciones de más de 20 minutos (podcasts, sesiones de DJ), al volver a ponerlas siguen desde donde las dejaste.">
+          <Toggle label="Seguir por donde ibas" checked={s.resumeLong !== false} onChange={(v) => updateSettings({ resumeLong: v })} />
+        </Row>
+        {isNativeApp && !isDesktopApp && appAtLeast('2.3.0') && (
+          <Row title="Volver a sonar al conectar los cascos" desc="Al quitar o apagar los cascos (también los Bluetooth), o al cambiar por dónde sale el sonido, la música se para. Con esto, si los vuelves a conectar en menos de 10 minutos, sigue sonando sola.">
+            <Toggle label="Volver a sonar al conectar los cascos" checked={!!s.resumeOnPlug} onChange={(v) => updateSettings({ resumeOnPlug: v })} />
+          </Row>
+        )}
         {canNotify() && (
           <Row title="Avisos" desc="Te avisa cuando alguien empieza a seguirte, aunque Onda esté en segundo plano.">
             <Toggle
@@ -312,6 +360,11 @@ export function SettingsView() {
         {account.status === 'in' && (
           <Row title="Guardado en tu cuenta" desc="Favoritos, listas, historial, artistas, álbumes y ajustes se guardan en tu cuenta y son iguales en todos tus aparatos.">
             <SyncBadge />
+          </Row>
+        )}
+        {account.status === 'in' && (
+          <Row title="Favoritos en tu perfil" desc="Quien vea tu perfil podrá escuchar y guardar tus favoritos. Tus listas salen solo si las haces públicas (en cada lista: Más… → Hacer pública).">
+            <Toggle label="Favoritos en tu perfil" checked={!!s.publicFavs} onChange={(v) => updateSettings({ publicFavs: v })} />
           </Row>
         )}
         <Row title="Copia de seguridad" desc="Pasa favoritos, listas y estadísticas a otro dispositivo.">

@@ -81,9 +81,9 @@ export function AskTextHost() {
         <h3>{ask.title}</h3>
         {ask.message && <p className="muted small">{ask.message}</p>}
         {ask.multiline ? (
-          <textarea ref={field} className="import-field" rows={3} value={value} placeholder={ask.placeholder} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey} />
+          <textarea ref={field} className="import-field" aria-label={ask.title} rows={3} value={value} placeholder={ask.placeholder} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey} />
         ) : (
-          <input ref={field} className="ask-input" value={value} placeholder={ask.placeholder} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey} maxLength={100} />
+          <input ref={field} className="ask-input" aria-label={ask.title} value={value} placeholder={ask.placeholder} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey} maxLength={100} />
         )}
         <div className="btn-row end">
           <button type="button" className="btn btn-ghost" onClick={() => done(null)}>

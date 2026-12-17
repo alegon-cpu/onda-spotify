@@ -13,7 +13,7 @@ export function ApiKeySetup() {
       </p>
       <label className="field">
         <span>API key</span>
-        <input value={key} onChange={(e) => setKey(e.target.value)} placeholder="AIza…" spellCheck={false} />
+        <input value={key} onChange={(e) => setKey(e.target.value)} placeholder="AIza…" aria-label="API key de YouTube" spellCheck={false} />
       </label>
       <button className="btn btn-primary" disabled={!key.trim()} onClick={() => settingsStore.set((s) => ({ ...s, apiKey: key.trim() }))}>
         Guardar

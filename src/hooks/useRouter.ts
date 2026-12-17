@@ -8,7 +8,9 @@ export type Route =
   | { name: 'mix'; key: string; title?: string }
   | { name: 'chartlist'; id: number }
   | { name: 'playlist'; id: string }
-  | { name: 'liked' };
+  | { name: 'liked' }
+  | { name: 'user'; uid: string }
+  | { name: 'publist'; id: string };
 
 /** Navegación con historial real (el botón "atrás" del móvil funciona). */
 export function useRouterState() {
@@ -39,12 +41,21 @@ export function useRouterState() {
     [tab],
   );
 
+  /** Cambia la pantalla sin dejar la anterior en el historial */
+  const replace = useCallback(
+    (r: Route) => {
+      history.replaceState({ route: r, tab }, '');
+      setRoute(r);
+    },
+    [tab],
+  );
+
   const back = useCallback(() => {
     if (history.length > 1) history.back();
     else go({ name: tab });
   }, [go, tab]);
 
-  return { route, tab, go, back };
+  return { route, tab, go, back, replace };
 }
 
 export type Router = ReturnType<typeof useRouterState>;

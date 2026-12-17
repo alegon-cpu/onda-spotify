@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.3.0",
+    "notes": [
+      "Perfiles: toca a un amigo para ver su perfil, lo que más escucha y sus listas públicas",
+      "Listas públicas: hazlas públicas, compártelas con un enlace (se ven sin cuenta) y guarda las de otros: se mantienen al día solas",
+      "Listas compartidas: elige amigos para añadir y quitar canciones juntos",
+      "Carpetas de listas y «Tu orden» para colocarlas arrastrando",
+      "Portada propia para tus listas, y exportar a YouTube, como texto (para Spotify) o como archivo",
+      "Podcasts y sesiones largas siguen por donde ibas",
+      "Móvil: widget grande con lo que viene en la cola, la música se para al quitar o apagar los cascos (también Bluetooth) o al cambiar por dónde sale el sonido y las portadas se guardan en el móvil (menos datos)",
+      "Onda arranca más ligera si no tienes cuenta y avisa sola de los fallos para poder arreglarlos",
+      "Buscador más rápido: sugerencias de tu biblioteca al escribir, y las búsquedas repetidas salen al momento",
+      "Código QR de tu perfil y de las salas para pasarlos en persona",
+      "Los enlaces de listas, canciones, perfiles y salas se ven con su portada y su nombre en WhatsApp, Telegram y demás",
+      "Onda en inglés: Ajustes → Apariencia → Idioma",
+      "Móvil: la pantalla se apaga sola aunque suene música, el visualizador viene apagado y, con poca batería, Onda entra en modo ahorro",
+      "«Repetir una» se quita al cambiar de canción o al pasar a la siguiente",
+      "PC: la pantalla Reproduciendo, mucho más grande y viva a pantalla completa, y eliges los FPS de las animaciones (Ajustes → Apariencia)"
+    ]
+  },
+  {
     "version": "2.2.1",
     "notes": [
       "PC: al actualizar, Onda se cierra sola, se instala y se vuelve a abrir. Ya no hay que cerrarla a mano ni se queda a medias",

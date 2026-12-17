@@ -79,7 +79,7 @@ export const connect = {
 export const useConnect = () => useSyncExternalStore(connect.subscribe, connect.get);
 
 /** Se considera encendido si ha dado señales en los últimos 3 minutos. */
-const ONLINE_MS = 3 * 60 * 1000;
+const ONLINE_MS = 4.5 * 60 * 1000;
 const HEARTBEAT_MS = 60 * 1000;
 
 let ctx: { db: Firestore; fs: FS; uid: string } | null = null;
@@ -194,7 +194,13 @@ export function startRemote(db: Firestore, fs: FS, uid: string) {
 
   // Señal de vida cada minuto (y al volver a la app) para salir como encendido. En segundo plano
   // solo si está sonando: así se puede seguir mandando música al móvil bloqueado desde el PC.
-  const iv = window.setInterval(() => (!appHidden() || pending?.playing) && void writeDevice(), HEARTBEAT_MS);
+  // con la app escondida (móvil bloqueado) basta cada 3 minutos: el móvil se despierta menos
+  let beats = 0;
+  const iv = window.setInterval(() => {
+    beats++;
+    if (!appHidden()) return void writeDevice();
+    if (pending?.playing && beats % 3 === 0) void writeDevice();
+  }, HEARTBEAT_MS);
   const onVis = () => !appHidden() && void writeDevice();
   const offVis = onVisibility(onVis);
   stops.push(() => {

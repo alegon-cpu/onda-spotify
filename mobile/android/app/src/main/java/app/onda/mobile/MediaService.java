@@ -44,7 +44,7 @@ public class MediaService extends Service {
     private static final String CHANNEL = "onda_playback";
     private static final int NOTIF_ID = 1;
     /** En pausa tanto tiempo, la notificación se quita y Android ya puede dormir la app. */
-    private static final long IDLE_STOP_MS = 15 * 60 * 1000;
+    private static final long IDLE_STOP_MS = 5 * 60 * 1000;
 
     /** Lo que suena ahora (lo rellena el plugin). */
     static class Info {
@@ -55,6 +55,10 @@ public class MediaService extends Service {
         boolean playing;
         long durationMs;
         long positionMs;
+        /** lo que viene en la cola (hasta 3 líneas), para el widget grande */
+        String next = "";
+        /** volver a sonar al conectar los cascos (si se paró al quitarlos) */
+        boolean resumeOnPlug;
     }
 
     private static MediaService instance;
@@ -98,6 +102,8 @@ public class MediaService extends Service {
         b.playing = a.playing;
         b.durationMs = a.durationMs;
         b.positionMs = a.positionMs;
+        b.next = a.next;
+        b.resumeOnPlug = a.resumeOnPlug;
     }
 
     private MediaSessionCompat session;
@@ -110,6 +116,87 @@ public class MediaService extends Service {
     private Bitmap art;
     private boolean foreground;
     private final Runnable idleStop = this::shutdown;
+    /** cuándo se paró la música por quitar los cascos (0: no se paró así) */
+    private long noisyAt;
+    private static final long REPLUG_MS = 10 * 60 * 1000;
+
+    // Al quitar los cascos (o desconectarse los de Bluetooth) la música se para, como en las apps de música
+    private final android.content.BroadcastReceiver noisy = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            if (!android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(i.getAction())) return;
+            pauseByOutput();
+        }
+    };
+    // Al volver a conectarlos: sigue sonando, si así lo quieres (Ajustes) y no hace mucho que se quitaron
+    private final android.media.AudioDeviceCallback devices = new android.media.AudioDeviceCallback() {
+        @Override
+        public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] added) {
+            if (noisyAt == 0 || cur.playing || !cur.resumeOnPlug) return;
+            if (SystemClock.elapsedRealtime() - noisyAt > REPLUG_MS) {
+                noisyAt = 0;
+                return;
+            }
+            for (android.media.AudioDeviceInfo d : added) {
+                if (!d.isSink()) continue;
+                int t = d.getType();
+                boolean phones =
+                    t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    t == android.media.AudioDeviceInfo.TYPE_USB_HEADSET ||
+                    (Build.VERSION.SDK_INT >= 31 && t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET);
+                if (phones) {
+                    noisyAt = 0;
+                    OndaMediaPlugin.emit("play", -1);
+                    return;
+                }
+            }
+        }
+
+        // Al apagar o desconectar los cascos, el altavoz Bluetooth, el coche… (aunque Android no
+        // avise de «ruido», como al pasar de unos cascos a otros) la música se para
+        @Override
+        public void onAudioDevicesRemoved(android.media.AudioDeviceInfo[] removed) {
+            if (!cur.playing) return;
+            for (android.media.AudioDeviceInfo d : removed) {
+                if (d.isSink() && external(d.getType())) {
+                    pauseByOutput();
+                    return;
+                }
+            }
+        }
+    };
+
+    /** Salidas que no son el propio móvil (cascos, Bluetooth, USB, coche, tele…). */
+    private static boolean external(int t) {
+        return t != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER &&
+            t != android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE &&
+            t != android.media.AudioDeviceInfo.TYPE_TELEPHONY &&
+            t != android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO &&
+            t != android.media.AudioDeviceInfo.TYPE_REMOTE_SUBMIX &&
+            t != android.media.AudioDeviceInfo.TYPE_UNKNOWN;
+    }
+
+    private void pauseByOutput() {
+        if (!cur.playing) return;
+        noisyAt = SystemClock.elapsedRealtime();
+        OndaMediaPlugin.emit("pause", -1);
+    }
+
+    // Al cambiar a mano por dónde sale el sonido (de unos cascos a otros, o de los cascos al
+    // altavoz) también se para. Conectar unos cascos con la música en el altavoz no la para.
+    private android.media.MediaRouter router;
+    private android.media.MediaRouter.RouteInfo lastRoute;
+    private final android.media.MediaRouter.SimpleCallback routes = new android.media.MediaRouter.SimpleCallback() {
+        @Override
+        public void onRouteSelected(android.media.MediaRouter r, int type, android.media.MediaRouter.RouteInfo info) {
+            if ((type & android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO) == 0) return;
+            android.media.MediaRouter.RouteInfo before = lastRoute;
+            lastRoute = info;
+            if (before != null && before != info && before != r.getDefaultRoute()) pauseByOutput();
+        }
+    };
 
     @Override
     public void onCreate() {
@@ -158,6 +245,19 @@ public class MediaService extends Service {
         );
         session.setSessionActivity(openApp());
         session.setActive(true);
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            noisy,
+            new android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        );
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        if (am != null) am.registerAudioDeviceCallback(devices, main);
+        router = getSystemService(android.media.MediaRouter.class);
+        if (router != null) {
+            lastRoute = router.getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO);
+            router.addCallback(android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO, routes);
+        }
         PowerManager pm = getSystemService(PowerManager.class);
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Onda:musica");
         wake.setReferenceCounted(false);
@@ -235,10 +335,12 @@ public class MediaService extends Service {
                 if (wake.isHeld()) wake.release();
                 if (wifi != null && wifi.isHeld()) wifi.release();
                 main.removeCallbacks(idleStop);
-                main.postDelayed(idleStop, IDLE_STOP_MS);
+                // parada por quitar los cascos: se espera lo que dura «volver a sonar al conectarlos»
+                main.postDelayed(idleStop, noisyAt > 0 ? REPLUG_MS : IDLE_STOP_MS);
             }
             loadArt(cur.artwork);
-            OndaWidget.push(this, cur.title, cur.artist, cur.playing, art != null && cur.artwork.equals(artUrl) ? art : null, true);
+            if (cur.playing) noisyAt = 0;
+            OndaWidget.push(this, cur.title, cur.artist, cur.playing, art != null && cur.artwork.equals(artUrl) ? art : null, true, cur.next);
         });
     }
 
@@ -312,7 +414,7 @@ public class MediaService extends Service {
     private void shutdown() {
         main.removeCallbacks(idleStop);
         // el widget se queda con la última canción, y sus botones abren Onda
-        OndaWidget.push(this, cur.title, cur.artist, false, art, false);
+        OndaWidget.push(this, cur.title, cur.artist, false, art, false, cur.next);
         if (wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
@@ -332,6 +434,12 @@ public class MediaService extends Service {
     @Override
     public void onDestroy() {
         instance = null;
+        try {
+            unregisterReceiver(noisy);
+        } catch (Exception ignored) {}
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        if (am != null) am.unregisterAudioDeviceCallback(devices);
+        if (router != null) router.removeCallback(routes);
         main.removeCallbacksAndMessages(null);
         io.shutdownNow();
         if (wake.isHeld()) wake.release();

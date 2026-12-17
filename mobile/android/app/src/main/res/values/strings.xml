@@ -4,5 +4,6 @@
     <string name="title_activity_main">Onda</string>
     <string name="package_name">app.onda.mobile</string>
     <string name="custom_url_scheme">app.onda.mobile</string>
+    <string name="widget_big_desc">Lo que suena en Onda y las canciones que vienen después</string>
     <string name="widget_desc">Lo que suena en Onda, con botones para pausar y cambiar de canción</string>
 </resources>

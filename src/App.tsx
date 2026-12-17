@@ -13,7 +13,7 @@ import { startLinkedRefresh } from './lib/linked';
 import { useMediaSession } from './hooks/useMediaSession';
 import { RouterContext, useRouterState, type Tab } from './hooks/useRouter';
 import { PlayerContext } from './hooks/usePlayerContext';
-import { library, playlistsStore, favoritesStore, savedArtistsStore, settingsStore, useStore } from './lib/store';
+import { library, playlistsStore, favoritesStore, savedArtistsStore, settingsStore, updateSettings, useStore } from './lib/store';
 import { desktop, isDesktopApp, isMobile } from './lib/device';
 import { Ambient } from './components/Ambient';
 import { NO_ART } from './lib/types';
@@ -54,6 +54,7 @@ const raw = {
   album: () => import('./views/AlbumView'),
   collections: () => import('./views/CollectionViews'),
   friends: () => import('./views/FriendsView'),
+  profile: () => import('./views/ProfileView'),
 };
 // al abrir una pantalla, con recarga si hace falta; la precarga de fondo nunca recarga
 const views = Object.fromEntries(Object.entries(raw).map(([k, f]) => [k, safe(f as () => Promise<unknown>)])) as unknown as typeof raw;
@@ -69,14 +70,16 @@ const LikedView = lazy(() => views.collections().then((m) => ({ default: m.Liked
 const MixView = lazy(() => views.collections().then((m) => ({ default: m.MixView })));
 const PlaylistView = lazy(() => views.collections().then((m) => ({ default: m.PlaylistView })));
 const FriendsView = lazy(() => views.friends().then((m) => ({ default: m.FriendsView })));
+const UserView = lazy(() => views.profile().then((m) => ({ default: m.UserView })));
+const PublicListView = lazy(() => views.profile().then((m) => ({ default: m.PublicListView })));
 // Precarga en segundo plano cuando la app ya se ve, para que luego cambiar de pantalla sea inmediato
 const idle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 8000 }) : setTimeout(fn, 4000));
 idle(() => Object.values(raw).forEach((v) => void v().catch(() => {})));
 
-import { newFollowersCount, shareNowPlaying, useAccount, useFollowers } from './lib/cloud';
+import { findByUsername, newFollowersCount, shareNowPlaying, useAccount, useFollowers, whenAccountKnown } from './lib/cloud';
 import { Avatar } from './components/Account';
 import { Art } from './components/Art';
-import { knownArt } from './lib/artwork';
+import { knownArt, setArtSaver } from './lib/artwork';
 
 const TABS: { id: Tab; label: string; icon: typeof SearchIcon; active?: typeof SearchIcon }[] = [
   { id: 'home', label: 'Inicio', icon: HomeIcon, active: HomeFillIcon },
@@ -156,12 +159,24 @@ export default function App() {
 
   // Ahorro: con poca batería (y sin cargar) se quitan los efectos más pesados
   const [lowBattery, setLowBattery] = useState(false);
+  const [saver, setSaver] = useState(false);
+  // En el móvil el visualizador viene apagado (es lo que más batería gasta con la pantalla
+  // encendida). Una sola vez: si luego lo vuelves a encender, se queda como lo dejes.
+  useEffect(() => {
+    if (!isMobile || localStorage.getItem('onda.vizMobileOff')) return;
+    localStorage.setItem('onda.vizMobileOff', '1');
+    if (settingsStore.get().visualizer !== 'off') updateSettings({ visualizer: 'off' });
+  }, []);
   useEffect(() => {
     type Battery = EventTarget & { level: number; charging: boolean };
     const nav = navigator as Navigator & { getBattery?: () => Promise<Battery> };
     if (!nav.getBattery) return;
     let bat: Battery | null = null;
-    const check = () => bat && setLowBattery(!bat.charging && bat.level <= 0.3);
+    const check = () => {
+      if (!bat) return;
+      setLowBattery(!bat.charging && bat.level <= 0.3);
+      setSaver(!bat.charging && bat.level <= 0.2);
+    };
     void nav.getBattery().then((b) => {
       bat = b;
       check();
@@ -183,8 +198,11 @@ export default function App() {
     r.classList.toggle('compact', settings.compact);
     r.classList.toggle('calm', settings.reduceMotion);
     r.classList.toggle('lite', isMobile || lowBattery);
+    // modo ahorro (batería baja): sin visualizador, sin fondo animado y portadas más pequeñas
+    r.classList.toggle('saver', saver);
+    setArtSaver(saver);
     r.classList.toggle('desktop-app', isDesktopApp);
-  }, [settings.accent, settings.customAccent, settings.compact, settings.reduceMotion, lowBattery]);
+  }, [settings.accent, settings.customAccent, settings.compact, settings.reduceMotion, lowBattery, saver]);
 
   // Tema claro u oscuro (o el del sistema, y cambia solo si lo cambias en el sistema)
   useEffect(() => {
@@ -228,10 +246,25 @@ export default function App() {
       sessionStorage.setItem(PENDING_ROOM, incoming.room);
       incoming.room = null;
       go({ name: 'friends' });
+    } else if (incoming.list) {
+      const id = incoming.list;
+      incoming.list = null;
+      go({ name: 'publist', id });
     } else if (incoming.user) {
-      sessionStorage.setItem(PENDING_USER, incoming.user);
+      const u = incoming.user;
       incoming.user = null;
-      go({ name: 'friends' });
+      // con cuenta: se abre su perfil; sin cuenta, Amigos con su @ listo para cuando entres
+      void whenAccountKnown()
+        .then((acc) => (acc.status === 'in' ? findByUsername(u) : null))
+        .then((p) => {
+          if (p) return go({ name: 'user', uid: p.uid });
+          sessionStorage.setItem(PENDING_USER, u);
+          go({ name: 'friends' });
+        })
+        .catch(() => {
+          sessionStorage.setItem(PENDING_USER, u);
+          go({ name: 'friends' });
+        });
     }
   }, [ready, linkSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -393,6 +426,8 @@ export default function App() {
               {route.name === 'playlist' && <PlaylistView id={route.id} />}
               {route.name === 'liked' && <LikedView />}
               {route.name === 'friends' && <FriendsView />}
+              {route.name === 'user' && <UserView uid={route.uid} />}
+              {route.name === 'publist' && <PublicListView id={route.id} />}
               </Suspense>
               </ErrorBoundary>
             </div>

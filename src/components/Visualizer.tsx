@@ -3,6 +3,7 @@ import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { settingsStore, useStore } from '../lib/store';
 import { position } from '../hooks/usePlayer';
 import { appAway, appHidden, onVisibility } from '../lib/visibility';
+import { isMobile } from '../lib/device';
 
 /**
  * Espectro real: en la app de PC, el reproductor de YouTube mide las frecuencias del vídeo
@@ -47,8 +48,11 @@ function realLevel(i: number, n: number) {
   let sum = 0;
   for (let k = a; k < z; k++) sum += b[k];
   const v = sum / (z - a) / 255;
-  // los agudos llegan más flojos: se compensan un poco, y se da contraste
-  return Math.min(1, Math.pow(v * (1 + (i / n) * 0.35), 1.6) * 1.15);
+  // La música de hoy suena casi siempre «a tope»: se quita el suelo (lo que siempre está) y se da
+  // contraste, para que las barras se muevan por la mitad y solo los golpes lleguen arriba.
+  // Los agudos llegan más flojos: se compensan un poco.
+  const x = Math.max(0, (v * (1 + (i / n) * 0.3) - 0.4) / 0.6);
+  return Math.pow(x, 1.7);
 }
 
 /** "#a78bfa" / "rgb(1 2 3)" → tono (0..360). */
@@ -120,7 +124,14 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
     const accent = getComputedStyle(document.documentElement);
     // Ahorro: la gráfica grande va a 30 fps (se ve igual de fluida y gasta la mitad que a 60) y las
     // pequeñas a 20. Si no suena nada, la app no se ve o la gráfica está oculta, se para del todo.
-    const frameMs = hero ? 33 : 50;
+    // En el PC se puede elegir en Ajustes (30, 60, 120 o los de la pantalla); las pequeñas, a la mitad
+    const fpsNow = () => {
+      const f = isMobile ? 30 : (settingsStore.get().fps ?? 30);
+      const ms = f ? 1000 / f : 0;
+      return hero ? ms : Math.max(ms * 2, 33);
+    };
+    let frameMs = fpsNow();
+    const offFps = settingsStore.subscribe(() => (frameMs = fpsNow()));
     let onScreen = true;
     const io = new IntersectionObserver((e) => {
       onScreen = e[e.length - 1].isIntersecting;
@@ -132,6 +143,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
     if (!hero) heroListeners.add(onHeroes);
     const covered = () => !hero && heroes > 0;
     let lastFrame = 0;
+    let env = 0.6;
     let running = false;
     const me = {};
     const setRun = (on: boolean) => {
@@ -159,7 +171,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
 
     const draw = (now: number) => {
       // con otra ventana delante (PC), a 10 fps: se sigue moviendo pero gasta mucho menos
-      if (now - lastFrame < (appAway() ? 100 : frameMs)) {
+      if (now - lastFrame < (appAway() ? 100 : frameMs - 2)) {
         raf = requestAnimationFrame(draw);
         return;
       }
@@ -181,6 +193,15 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
       const half = Math.exp(-(((tSec + beat / 2) % beat) / beat) * 7) * 0.5; // contratiempo
       let seed = 0;
       for (const ch of L.seed) seed = (seed * 33 + ch.charCodeAt(0)) % 1000;
+      // Ganancia automática: lo más alto de los últimos segundos se lleva al 70 % de la altura;
+      // así queda sitio para que los golpes suban más y las barras no se queden pegadas al techo.
+      const realNow = L.playing && now - spectrum.at < 300;
+      if (realNow) {
+        let fm = 0;
+        for (let i = 0; i < bars; i++) fm = Math.max(fm, realLevel(i, bars));
+        env = Math.max(fm, env * Math.pow(0.996, dtN), 0.25);
+      }
+      const gain = 0.7 / env;
 
       for (let i = 0; i < bars; i++) {
         const f = i / bars; // 0 graves → 1 agudos
@@ -189,11 +210,12 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
         const body = 0.25 + 0.75 * Math.pow(1 - f, 1.3); // más energía en graves
         const real = L.playing && now - spectrum.at < 300;
         let target = real
-          ? 0.02 + realLevel(i, bars)
+          ? 0.02 + realLevel(i, bars) * gain
           : L.playing
-          ? body * (0.45 * n1 * n1 + 0.3 * n2) + kick * (1 - f) * 0.6 + half * f * 0.55 + 0.03
+          ? (body * (0.45 * n1 * n1 + 0.3 * n2) + kick * (1 - f) * 0.6 + half * f * 0.55) * 0.72 + 0.03
           : 0.03;
-        target = Math.min(1, target);
+        // techo suave: cuanto más arriba, más cuesta subir
+        target = target > 0.7 ? 0.7 + (1 - Math.exp(-(target - 0.7) * 2.2)) * 0.28 : target;
         // subida rápida, caída suave (como un analizador real)
         // subida rápida, caída suave (como un analizador real), igual a cualquier velocidad de pantalla
         const k = target > levels[i] ? (real ? 0.7 : 0.5) : real ? 0.18 : 0.12;
@@ -266,7 +288,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
         const r = Math.min(bw / 2, 6 * dpr);
         for (let i = 0; i < bars; i++) {
           // más vivo: las barras suben antes y llegan más lejos
-          const v = Math.min(1, Math.pow(smooth[i], 0.9) * (1.05 + bass * 0.3));
+          const v = Math.min(0.98, smooth[i] * (0.95 + bass * 0.08));
           const up = Math.max(2 * dpr, v * reach);
           const down = up * 0.82;
           const x = i * (bw + gap) + gap / 2;
@@ -324,6 +346,7 @@ export function Visualizer({ bars = 48, height = 64, className = '', hero }: { b
       unsubPos();
       offVis();
       ro.disconnect();
+      offFps();
       io.disconnect();
       heroListeners.delete(onHeroes);
       if (hero) setHeroes(-1);

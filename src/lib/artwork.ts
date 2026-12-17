@@ -142,11 +142,19 @@ export function findArt(t: Track): Promise<string> {
  * Portada de Deezer al tamaño en que se ve (Deezer la sirve a cualquier medida): en una lista,
  * 144 px pesan ~11 KB frente a ~90 KB de la de 500 px, y ocupan mucha menos memoria al dibujarse.
  */
+let saver = false;
+/** Modo ahorro: las portadas grandes se piden más pequeñas (menos datos y menos memoria). */
+export function setArtSaver(on: boolean) {
+  saver = on;
+}
+
 export function sizedArt(url: string, px: number) {
+  if (saver) px = Math.min(px, 250);
   return url.replace(/\/(\d{2,4})x\1-/, `/${px}x${px}-`);
 }
 
 export function bigArt(url: string) {
+  if (saver) return sizedArt(url, 250);
   return url
     .replace(/\/(\d{2,3})x\1-/, '/1000x1000-')
     .replace(/\/(mq|hq|sd)default\.jpg$/, '/hqdefault.jpg');

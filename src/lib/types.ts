@@ -34,12 +34,37 @@ export interface PlaylistLink {
   last?: { added: number; removed: number; at: number };
 }
 
+/** Lista en la nube de Onda (lists/{id}): una tuya pública, o una de otra persona que has guardado. */
+export interface PubInfo {
+  /** id del documento lists/{id} */
+  id: string;
+  /** uid del dueño */
+  owner: string;
+  ownerName?: string;
+  /** lista compartida: los «editors» también pueden añadir y quitar canciones */
+  collab?: boolean;
+  editors?: string[];
+  /** claves de las canciones la última vez que coincidió con la nube (para juntar cambios de varios) */
+  base?: string[];
+  /** firma de lo último que se subió o se trajo */
+  sig?: string;
+  /** última vez que se miró la nube (ms) */
+  at?: number;
+  /** la original se borró o dejó de ser pública */
+  gone?: boolean;
+}
+
 export interface Playlist {
   id: string;
   name: string;
   tracks: Track[];
   createdAt: number;
   link?: PlaylistLink;
+  /** carpeta en Tu biblioteca ('' o sin poner: fuera de carpetas) */
+  folder?: string;
+  /** portada propia (foto pequeña en data:image/jpeg) */
+  cover?: string;
+  pub?: PubInfo;
 }
 
 /** Una escucha (cuenta a partir de 30 s). */
@@ -85,6 +110,16 @@ export interface Settings {
   closeToTray?: boolean;
   /** avisos del sistema (alguien te sigue…) */
   notifications?: boolean;
+  /** enseñar tus favoritos en tu perfil (los ve quien tenga cuenta) */
+  publicFavs?: boolean;
+  /** canciones largas (podcasts, sesiones): seguir por donde ibas */
+  resumeLong?: boolean;
+  /** idioma de Onda ('auto': según el aparato) */
+  lang?: 'auto' | 'es' | 'en';
+  /** PC: fotogramas por segundo de las animaciones de Onda (0: los de la pantalla) */
+  fps?: 0 | 30 | 60 | 120;
+  /** móvil: volver a sonar al conectar los cascos si se paró al quitarlos */
+  resumeOnPlug?: boolean;
   /** Tema: oscuro, claro o el del sistema */
   theme: 'dark' | 'light' | 'system';
   /** Color propio (cuando accent es 'propio'), en #rrggbb */

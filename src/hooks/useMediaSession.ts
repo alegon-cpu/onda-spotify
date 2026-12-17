@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { position, type Player } from './usePlayer';
 import { nativeMedia, nativeStop, nativeUpdate, onNativeAction } from '../lib/nativeMedia';
+import { settingsStore, useStore } from '../lib/store';
 
 /**
  * Audio silencioso en bucle. El navegador solo muestra la canción en la pantalla de
@@ -128,6 +129,12 @@ function useNativeMedia(player: Player) {
   const t = state.current;
   const playing = state.isPlaying || state.loading;
   const dur = state.durationMs;
+  // lo que viene después (para el widget grande de Android)
+  const next = state.queue
+    .slice(state.index + 1, state.index + 4)
+    .map((x) => `${x.title} · ${x.artist}`)
+    .join('\n');
+  const resumeOnPlug = !!useStore(settingsStore).resumeOnPlug;
   useEffect(() => {
     if (!nativeMedia) return;
     if (!t) return nativeStop();
@@ -140,6 +147,8 @@ function useNativeMedia(player: Player) {
         playing,
         durationMs: dur || t.durationMs || 0,
         positionMs: Math.round(position.get()),
+        next,
+        resumeOnPlug,
       });
     send();
     // la barra de la notificación avanza sola; se corrige si se salta a otro punto
@@ -152,5 +161,5 @@ function useNativeMedia(player: Player) {
       last = p;
       lastAt = Date.now();
     });
-  }, [t, playing, dur]);
+  }, [t, playing, dur, next, resumeOnPlug]);
 }

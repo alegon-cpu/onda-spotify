@@ -124,7 +124,7 @@ export function useConnected(raw: Player): Player & { remote: RemoteDevice | nul
       position.set(Math.max(0, Math.min(p, remote.track?.durationMs || p)));
     };
     tick();
-    const iv = window.setInterval(() => !appHidden() && tick(), 500);
+    const iv = window.setInterval(() => !appHidden() && tick(), 1000);
     return () => {
       window.clearInterval(iv);
       position.set(rawRef.current.controls.timeMs());

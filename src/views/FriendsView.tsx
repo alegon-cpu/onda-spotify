@@ -109,6 +109,11 @@ export function FriendsView() {
     <div className="friends">
       <div className="friends-head">
         <h1>Amigos</h1>
+        {profile && (
+          <button className="btn btn-ghost btn-sm" onClick={() => go({ name: 'user', uid: profile.uid })}>
+            Mi perfil
+          </button>
+        )}
         <InviteButton username={profile?.username} />
       </div>
       <TogetherCard />
@@ -153,13 +158,15 @@ export function FriendsView() {
             const live = np && Date.now() - np.at < LIVE_MS;
             return (
               <li key={f.uid} className="friend">
-                <div className="friend-avatar">
+                <button className="friend-avatar" onClick={() => go({ name: 'user', uid: f.uid })} aria-label={`Ver el perfil de ${f.name || '@' + f.username}`}>
                   <Avatar profile={f} size={52} />
                   {live && <span className="live-dot" title="Escuchando ahora" />}
-                </div>
+                </button>
                 <div className="friend-text">
                   <div className="friend-name">
-                    <b>{f.name || '@' + f.username}</b>
+                    <button className="link-btn strong" onClick={() => go({ name: 'user', uid: f.uid })}>
+                      {f.name || '@' + f.username}
+                    </button>
                     <span className="muted small">@{f.username}</span>
                     {f.mutual && <span className="pill">Te sigue</span>}
                     <button
@@ -200,6 +207,7 @@ export function FriendsView() {
 /** «Te siguen»: quién te ha añadido, con lo nuevo marcado y un botón para seguirle tú también. */
 function FollowersSection({ friends }: { friends: Friend[] | null }) {
   const fol = useFollowers();
+  const { go } = useRouter();
   // lo que era nuevo al abrir Amigos se sigue marcando mientras estás aquí
   const [seenAtOpen] = useState(fol.seen);
   const [busy, setBusy] = useState('');
@@ -216,7 +224,9 @@ function FollowersSection({ friends }: { friends: Friend[] | null }) {
       <ul className="follower-list">
         {fol.list.map((f) => (
           <li key={f.uid} className="follower">
-            <Avatar profile={f} size={40} />
+            <button className="follower-open" onClick={() => go({ name: 'user', uid: f.uid })} aria-label={`Ver el perfil de ${f.name || '@' + f.username}`}>
+              <Avatar profile={f} size={40} />
+            </button>
             <span className="follower-text">
               <b>{f.name || '@' + f.username}</b>
               <span className="muted small">

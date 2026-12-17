@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { askText } from './AskText';
 import { favoritesStore, library, playlistsStore, useStore } from '../lib/store';
+import { canEdit } from '../lib/publicLists';
 import { trackKey, type Track } from '../lib/types';
 import { fmtTime } from '../lib/format';
 import { useRouter } from '../hooks/useRouter';
@@ -213,7 +214,7 @@ export function TrackMenu({ t, onClose, onRemove, removeLabel = 'Quitar de esta 
             >
               ＋ Nueva lista…
             </button>
-            {playlists.map((p) => (
+            {playlists.filter(canEdit).map((p) => (
               <button key={p.id} className="menu-item" onClick={act(() => library.addToPlaylist(p.id, t))}>
                 {p.name} <span className="muted small">· {p.tracks.length}</span>
               </button>

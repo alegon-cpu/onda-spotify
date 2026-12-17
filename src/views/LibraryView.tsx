@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { askText } from '../components/AskText';
 import { favoritesStore, library, playlistsStore, playsStore, savedAlbumsStore, savedArtistsStore, useStore } from '../lib/store';
 import { art, trackKey, type Play, type Track } from '../lib/types';
@@ -10,9 +10,10 @@ import { useRouter, type Route } from '../hooks/useRouter';
 import { HeartIcon, ImportIcon, PlusIcon, SearchIcon } from '../components/Icons';
 import { openImport } from '../components/ImportDialog';
 import { hueOf } from '../lib/recs';
+import { getAccount } from '../lib/cloud';
 
 type Filter = 'all' | 'lists' | 'artists' | 'albums' | 'songs' | 'history';
-type Sort = 'recent' | 'oldest' | 'alpha' | 'artist';
+type Sort = 'recent' | 'oldest' | 'alpha' | 'artist' | 'custom';
 
 interface Item {
   key: string;
@@ -23,8 +24,13 @@ interface Item {
   liked?: boolean;
   hue?: number;
   route: Route;
-  type: 'lists' | 'artists' | 'albums';
+  type: 'lists' | 'artists' | 'albums' | 'folder';
   order: number;
+  /** listas: en qué carpeta está; carpetas: su nombre */
+  folder?: string;
+  /** listas: su sitio en «Tu orden» */
+  pos?: number;
+  shared?: boolean;
   /** para ordenar por artista */
   by?: string;
 }
@@ -40,17 +46,50 @@ export function LibraryView() {
   const [sort, setSort] = useState<Sort>(() => (localStorage.getItem('onda.libSort') as Sort) || 'recent');
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('onda.libView') as 'grid' | 'list') || 'grid');
   const [find, setFind] = useState('');
+  const [folder, setFolder] = useState<string | null>(null);
 
   const items = useMemo(() => {
     const all: Item[] = [
       { key: 'liked', title: 'Tus favoritos', sub: `Lista · ${favs.length} canciones`, liked: true, route: { name: 'liked' }, type: 'lists', order: Infinity },
-      ...lists.map((p, i) => ({ key: p.id, title: p.name, sub: `Lista · ${p.tracks.length} canciones`, img: p.tracks[0] ? art(p.tracks[0]) : undefined, hue: hueOf(p.name), route: { name: 'playlist', id: p.id } as Route, type: 'lists' as const, order: p.createdAt || -i })),
+      ...lists.map((p, i) => ({
+        key: p.id,
+        title: p.name,
+        sub: `${p.pub && p.pub.owner !== myUid() ? `De ${p.pub.ownerName || 'otra persona'}` : p.pub?.collab ? 'Compartida' : 'Lista'} · ${p.tracks.length} canciones`,
+        img: p.cover || (p.tracks[0] ? art(p.tracks[0]) : undefined),
+        hue: hueOf(p.name),
+        route: { name: 'playlist', id: p.id } as Route,
+        type: 'lists' as const,
+        order: p.createdAt || -i,
+        folder: p.folder || undefined,
+        pos: i,
+        shared: !!p.pub,
+      })),
       ...artists.map((a, i) => ({ key: `a${a.id}`, title: a.name, sub: 'Artista', img: a.image, round: true, route: { name: 'artist', id: a.id } as Route, type: 'artists' as const, order: -i, by: a.name })),
       ...albums.map((a, i) => ({ key: `al${a.id}`, title: a.title, sub: `Álbum · ${a.artist}`, img: a.cover, route: { name: 'album', id: a.id } as Route, type: 'albums' as const, order: -i, by: a.artist })),
     ];
     let out = filter === 'lists' || filter === 'artists' || filter === 'albums' ? all.filter((x) => x.type === filter) : all;
     const q = fold(find.trim());
     if (q) out = out.filter((x) => fold(`${x.title} ${x.sub}`).includes(q));
+    else if (folder != null) out = out.filter((x) => x.type === 'lists' && x.folder === folder);
+    else if (filter === 'all' || filter === 'lists') {
+      // las listas de una carpeta van dentro de la carpeta
+      const folders = new Map<string, Item[]>();
+      for (const x of out) if (x.type === 'lists' && x.folder) folders.set(x.folder, [...(folders.get(x.folder) ?? []), x]);
+      out = out.filter((x) => !(x.type === 'lists' && x.folder));
+      for (const [name, inside] of folders)
+        out.push({
+          key: `f:${name}`,
+          title: name,
+          sub: `Carpeta · ${inside.length} ${inside.length === 1 ? 'lista' : 'listas'}`,
+          img: inside.find((x) => x.img)?.img,
+          hue: hueOf(name),
+          route: { name: 'library' },
+          type: 'folder',
+          order: Math.max(...inside.map((x) => x.order)),
+          folder: name,
+          pos: Math.min(...inside.map((x) => x.pos ?? 0)),
+        });
+    }
     const az = (a = '', b = '') => a.localeCompare(b, 'es', { sensitivity: 'base', numeric: true });
     const by: Record<Sort, (a: Item, b: Item) => number> = {
       recent: (a, b) => b.order - a.order,
@@ -58,9 +97,13 @@ export function LibraryView() {
       alpha: (a, b) => az(a.title, b.title),
       // las listas (sin artista) van al final, por nombre
       artist: (a, b) => (a.by ? 0 : 1) - (b.by ? 0 : 1) || az(a.by, b.by) || az(a.title, b.title),
+      // «Tu orden»: carpetas y listas como las colocas tú; artistas y álbumes después
+      custom: (a, b) => (a.pos ?? 1e9) - (b.pos ?? 1e9) || b.order - a.order,
     };
     return [...out].sort((a, b) => (a.liked ? -1 : b.liked ? 1 : (by[sort] ?? by.recent)(a, b)));
-  }, [favs.length, lists, artists, albums, filter, sort, find]);
+  }, [favs.length, lists, artists, albums, filter, sort, find, folder]);
+  const folderNames = useMemo(() => [...new Set(lists.map((p) => p.folder).filter(Boolean) as string[])], [lists]);
+  const canDrag = sort === 'custom' && !find.trim();
 
   // Todas las canciones guardadas (favoritos y listas), sin repetir
   const songs: Track[] = useMemo(() => {
@@ -122,7 +165,7 @@ export function LibraryView() {
           <div className="lib-tools">
             <label className="mini-search">
               <SearchIcon size={16} />
-              <input placeholder="Buscar en tu biblioteca" value={find} onChange={(e) => setFind(e.target.value)} />
+              <input placeholder="Buscar en tu biblioteca" aria-label="Buscar en tu biblioteca" value={find} onChange={(e) => setFind(e.target.value)} />
             </label>
             <select
               value={sort}
@@ -136,6 +179,7 @@ export function LibraryView() {
               <option value="oldest">Más antiguos</option>
               <option value="alpha">Nombre (A-Z)</option>
               <option value="artist">Artista (A-Z)</option>
+              <option value="custom">Tu orden</option>
             </select>
             <button
               className="round-btn"
@@ -150,13 +194,52 @@ export function LibraryView() {
             </button>
           </div>
 
+          {folder != null && (
+            <div className="folder-head">
+              <button className="btn btn-ghost btn-sm" onClick={() => setFolder(null)} aria-label="Salir de la carpeta">
+                ← Tu biblioteca
+              </button>
+              <h2 className="ellipsis">📁 {folder}</h2>
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  void askText({ title: 'Renombrar carpeta', value: folder, ok: 'Guardar' }).then((n) => {
+                    if (!n || n === folder) return;
+                    playlistsStore.set((ps) => ps.map((p) => (p.folder === folder ? { ...p, folder: n.slice(0, 40) } : p)));
+                    setFolder(n.slice(0, 40));
+                  });
+                }}
+              >
+                Renombrar
+              </button>
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  if (!window.confirm(`¿Quitar la carpeta «${folder}»? Las listas no se borran: vuelven a Tu biblioteca.`)) return;
+                  playlistsStore.set((ps) => ps.map((p) => (p.folder === folder ? { ...p, folder: undefined } : p)));
+                  setFolder(null);
+                }}
+              >
+                Quitar carpeta
+              </button>
+            </div>
+          )}
+          {canDrag && view === 'grid' && <p className="muted small">Para cambiar el orden, pasa a la vista de lista (☰) y arrastra con ≡.</p>}
           <ul className={view === 'grid' ? 'lib-grid' : 'lib-list'}>
-            {items.map((it) => (
-              <li key={it.key}>
-                <button className="lib-item" onClick={() => go(it.route)}>
+            {items.map((it, idx) => (
+              <LibRow
+                key={it.key}
+                drag={canDrag && view === 'list' && !it.liked && (it.type === 'lists' || it.type === 'folder')}
+                onMove={(steps) => moveItem(items, idx, steps)}
+              >
+                <button className="lib-item" onClick={() => (it.type === 'folder' ? setFolder(it.folder!) : go(it.route))}>
                   {it.liked ? (
                     <div className="lib-art liked-cover">
                       <HeartIcon size={view === 'grid' ? 48 : 20} />
+                    </div>
+                  ) : it.type === 'folder' && !it.img ? (
+                    <div className="lib-art placeholder folder-art" style={{ ['--h' as string]: it.hue ?? 260 }}>
+                      📁
                     </div>
                   ) : it.img ? (
                     <img className={`lib-art ${it.round ? 'round' : ''}`} src={sizedArt(it.img, view === 'grid' ? 320 : 144)} alt="" loading="lazy" decoding="async" />
@@ -166,14 +249,18 @@ export function LibraryView() {
                     </div>
                   )}
                   <span className="lib-text">
-                    <span className="card-title">{it.title}</span>
+                    <span className="card-title">
+                      {it.type === 'folder' && view === 'grid' ? '📁 ' : ''}
+                      {it.title}
+                    </span>
                     <span className="card-sub">{it.sub}</span>
                   </span>
                 </button>
-              </li>
+              </LibRow>
             ))}
           </ul>
-          {items.length <= 1 && (
+          {folderNames.length > 0 && folder == null && filter === 'lists' && !find && <p className="muted small">Mueve una lista a una carpeta desde la lista: botón «Carpeta».</p>}
+          {items.length <= 1 && folder == null && (
             <div className="welcome-card">
               <h2>Llena tu biblioteca</h2>
               <p>Sigue artistas, guarda álbumes con ♥ y crea listas con el botón ＋.</p>
@@ -184,6 +271,76 @@ export function LibraryView() {
         <HistoryList plays={plays} />
       )}
     </div>
+  );
+}
+
+const myUid = () => getAccount().user?.uid ?? '';
+
+/** Mueve una lista (o una carpeta entera) «steps» puestos, en «Tu orden». */
+function moveItem(items: Item[], idx: number, steps: number) {
+  const movable = items.filter((x) => !x.liked && (x.type === 'lists' || x.type === 'folder'));
+  const from = movable.indexOf(items[idx]);
+  const to = Math.max(0, Math.min(movable.length - 1, from + steps));
+  if (from < 0 || to === from) return;
+  const order = [...movable];
+  const [it] = order.splice(from, 1);
+  order.splice(to, 0, it);
+  // nuevo orden de las listas: cada carpeta arrastra sus listas con ella
+  const ps = playlistsStore.get();
+  const byId = new Map(ps.map((p) => [p.id, p] as const));
+  const out: typeof ps = [];
+  const seen = new Set<string>();
+  for (const x of order) {
+    const group = x.type === 'folder' ? ps.filter((p) => p.folder === x.folder) : [byId.get(x.key)!].filter(Boolean);
+    for (const p of group) if (!seen.has(p.id)) (seen.add(p.id), out.push(p));
+  }
+  for (const p of ps) if (!seen.has(p.id)) out.push(p);
+  playlistsStore.set(out);
+}
+
+/** Fila de la biblioteca; con «Tu orden», se puede arrastrar con ≡. */
+function LibRow({ drag, onMove, children }: { drag: boolean; onMove: (steps: number) => void; children: React.ReactNode }) {
+  const [dy, setDy] = useState(0);
+  const g = useRef<{ y: number; h: number; id: number } | null>(null);
+  return (
+    <li className={dy ? 'dragging' : undefined} style={dy ? { transform: `translateY(${dy}px)`, position: 'relative', zIndex: 2 } : undefined}>
+      {children}
+      {drag && (
+        <span
+          className="q-handle lib-handle"
+          role="button"
+          tabIndex={0}
+          aria-label="Arrastra para cambiar de sitio (o usa las flechas arriba y abajo)"
+          title="Arrastra para cambiar de sitio"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              onMove(e.key === 'ArrowUp' ? -1 : 1);
+            }
+          }}
+          onPointerDown={(e) => {
+            const li = e.currentTarget.closest('li') as HTMLElement | null;
+            g.current = { y: e.clientY, h: li?.offsetHeight || 64, id: e.pointerId };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => g.current?.id === e.pointerId && setDy(e.clientY - g.current.y)}
+          onPointerUp={(e) => {
+            const s = g.current;
+            g.current = null;
+            if (!s || s.id !== e.pointerId) return;
+            const steps = Math.round(dy / s.h);
+            setDy(0);
+            if (steps) onMove(steps);
+          }}
+          onPointerCancel={() => {
+            g.current = null;
+            setDy(0);
+          }}
+        >
+          ≡
+        </span>
+      )}
+    </li>
   );
 }
 

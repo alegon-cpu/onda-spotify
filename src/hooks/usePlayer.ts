@@ -5,10 +5,11 @@ import { radioFor } from '../lib/recs';
 import { registerSleepPause, sleepAtTrackEnd } from '../lib/sleepTimer';
 import { catalog } from '../lib/deezer';
 import { trackKey, type Track } from '../lib/types';
-import { appAtLeast, isAndroid, isDesktopApp, isNativeApp } from '../lib/device';
+import { appAtLeast, isAndroid, isDesktopApp, isMobile, isNativeApp } from '../lib/device';
 import { appHidden, onVisibility } from '../lib/visibility';
 import { onDataSaverChange, savingData } from '../lib/dataSaver';
 import { loadYouTubeApi, YT_STATE, type YTPlayer } from '../lib/ytPlayer';
+import { resumeAt as longResume, savePos } from '../lib/resume';
 
 /**
  * ¿Hay que buscarle (o volver a buscarle) el vídeo? Las canciones del catálogo guardadas en listas,
@@ -262,12 +263,27 @@ export function usePlayer(hostId: string) {
     if (l?.logged) library.updatePlayMs(l.ts, l.id, Math.round(l.ms));
   }, []);
 
+  const dropRepeatOne = (t: Track | undefined) => {
+    const cur = s.current.current;
+    if (repeatRef.current !== 'one' || !t || !cur || trackKey(t) === trackKey(cur)) return;
+    repeatRef.current = 'all';
+    setRepeat('all');
+  };
+
   const go = useCallback(
     async (i: number, q = s.current.queue, startMs = 0) => {
       resumeAt.current = null;
+      // canción larga que deja de sonar: se apunta por dónde iba
+      {
+        const p = playerRef.current;
+        const cur = s.current.current;
+        if (p && cur?.id) savePos(cur.id, p.getCurrentTime() * 1000, p.getDuration() * 1000);
+      }
       flushListen();
       listen.current = null;
       const t = q[i];
+      // «Repetir una» es para la canción que suena: al poner otra se quita (vuelve a «Repetir todo»)
+      dropRepeatOne(t);
       if (!t) {
         setPlaying(false);
         return;
@@ -294,6 +310,11 @@ export function usePlayer(hostId: string) {
         s.current.queue = s.current.queue.map((x, k) => (k === i ? ready : x));
       }
       setLoading(false);
+      // podcasts y sesiones largas: se sigue por donde ibas
+      if (!startMs) {
+        startMs = longResume(ready.id);
+        if (startMs) position.set(startMs);
+      }
       playerRef.current?.loadVideoById(ready.id, startMs ? startMs / 1000 : undefined);
       window.setTimeout(() => my === goSeq.current && prefetch(s.current.queue, i), 2500);
       // Tempo de la canción para el visualizador
@@ -429,6 +450,7 @@ export function usePlayer(hostId: string) {
       if (listen.current) listen.current.last = 0;
       return;
     }
+    let lastSave = Date.now();
     const id = window.setInterval(() => {
       const p = playerRef.current;
       const cur = s.current.current;
@@ -437,6 +459,10 @@ export function usePlayer(hostId: string) {
         position.set(p.getCurrentTime() * 1000);
         const d = p.getDuration() * 1000;
         if (d) setDur((x) => (Math.abs(x - d) > 500 ? d : x));
+      }
+      if (Date.now() - lastSave > 10_000) {
+        lastSave = Date.now();
+        savePos(cur.id, p.getCurrentTime() * 1000, p.getDuration() * 1000);
       }
 
       const now = Date.now();
@@ -452,7 +478,7 @@ export function usePlayer(hostId: string) {
         l.flushed = l.ms;
         flushListen();
       }
-    }, hiddenNow ? 5000 : 500);
+    }, hiddenNow ? 5000 : isMobile ? 1000 : 500);
     return () => window.clearInterval(id);
   }, [isPlaying, flushListen, hiddenNow]);
 
@@ -518,7 +544,14 @@ export function usePlayer(hostId: string) {
       if (isPlaying) playerRef.current?.pauseVideo();
       else playerRef.current?.playVideo();
     },
-    next,
+    // a mano: con «Repetir una» se quita el bucle y pasa a la siguiente (al acabar sola, se repite)
+    next: () => {
+      if (repeatRef.current === 'one') {
+        repeatRef.current = 'all';
+        setRepeat('all');
+      }
+      return next();
+    },
     previous: () => {
       const p = playerRef.current;
       if (p && p.getCurrentTime() > 3) p.seekTo(0, true);

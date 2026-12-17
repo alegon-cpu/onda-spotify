@@ -21,6 +21,9 @@ export interface NativeInfo {
   playing: boolean;
   durationMs: number;
   positionMs: number;
+  /** las 3 siguientes de la cola, una por línea (widget grande) */
+  next?: string;
+  resumeOnPlug?: boolean;
 }
 
 export function nativeUpdate(info: NativeInfo) {

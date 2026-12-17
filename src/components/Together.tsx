@@ -4,6 +4,7 @@ import { createRoom, expectedPos, hostUpdate, joinRoom, leaveRoom, normalizeCode
 import { trackKey } from '../lib/types';
 import { useAccount } from '../lib/cloud';
 import { PENDING_ROOM, roomLink, shareLink } from '../lib/deepLink';
+import { QrSheet } from './QrCode';
 
 export const useTogether = () => useSyncExternalStore(togetherStore.subscribe, togetherStore.get);
 
@@ -104,6 +105,7 @@ export function TogetherCard() {
       setBusy(false);
     }
   };
+  const [qr, setQr] = useState(false);
   const share = async (id: string) => {
     const r = await shareLink(`Escucha conmigo en Onda: entra con este enlace (código ${id})`, roomLink(id));
     if (r === 'copied') setMsg('Enlace copiado.');
@@ -116,6 +118,15 @@ export function TogetherCard() {
         <>
           <p className="muted">{tg.role === 'host' ? 'Lo que pongas sonará a la vez en los aparatos de quien se una con este código:' : `Estás escuchando lo mismo que ${tg.room.hostName}.`}</p>
           <div className="together-code">{tg.room.id}</div>
+          {qr && (
+            <QrSheet
+              title={`Sala ${tg.room.id}`}
+              hint="Que lo escaneen con la cámara del móvil para unirse a la sala."
+              url={roomLink(tg.room.id)}
+              shareText={`Escucha conmigo en Onda: entra con este enlace (código ${tg.room.id})`}
+              onClose={() => setQr(false)}
+            />
+          )}
           <ul className="together-members">
             {Object.entries(tg.room.members ?? {}).map(([uid, name]) => (
               <li key={uid}>
@@ -130,6 +141,9 @@ export function TogetherCard() {
                 Compartir código
               </button>
             )}
+            <button className="btn btn-outline btn-sm" onClick={() => setQr(true)}>
+              Código QR
+            </button>
             <button className="btn btn-ghost btn-sm" onClick={() => void leaveRoom()}>
               {tg.role === 'host' ? 'Cerrar la sala' : 'Salir'}
             </button>

@@ -40,6 +40,8 @@ export interface Profile {
   share: boolean;
   nowPlaying: NowPlaying | null;
   createdAt: number;
+  /** artistas que más escucha (últimos 30 días) */
+  top: { name: string; id: number }[];
 }
 
 export interface Account {
@@ -49,7 +51,22 @@ export interface Account {
 }
 
 // ---------------- estado para React ----------------
-let account: Account = { status: cloudEnabled ? 'loading' : 'off', user: null, profile: null };
+/**
+ * ¿Hay sesión abierta en este aparato? Firebase pesa ~700 KB: si nunca has entrado en tu cuenta aquí,
+ * no se descarga hasta que vas a entrar (Amigos, Ajustes → Cuenta, una sala…).
+ */
+const SIGNED = 'onda.signedIn';
+if (localStorage.getItem(SIGNED) == null) {
+  // versiones anteriores no guardaban esto: si ya sincronizaba con una cuenta, había sesión
+  let had = false;
+  try {
+    had = !!JSON.parse(localStorage.getItem('onda.sync') || 'null')?.uid;
+  } catch {}
+  localStorage.setItem(SIGNED, had ? '1' : '0');
+}
+const maybeSignedIn = () => localStorage.getItem(SIGNED) === '1';
+
+let account: Account = { status: !cloudEnabled ? 'off' : maybeSignedIn() ? 'loading' : 'out', user: null, profile: null };
 const listeners = new Set<() => void>();
 function setAccount(p: Partial<Account>) {
   account = { ...account, ...p };
@@ -96,7 +113,7 @@ function load() {
  */
 let bootTimer = 0;
 function bootSoon() {
-  if (booted || bootTimer) return;
+  if (booted || bootTimer || !maybeSignedIn()) return;
   const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
   bootTimer = ric ? ric(() => void boot(), { timeout: 2500 }) : window.setTimeout(() => void boot(), 1200);
 }
@@ -113,11 +130,15 @@ async function boot() {
     if (!u) {
       void import('./sync').then((s) => s.stopSync());
       void import('./remote').then((r) => r.stopRemote());
+      void import('./publicLists').then((x) => x.stopPublicLists());
       void import('./youtube').then((y) => y.setCommunity(null));
       stopFollowers();
+      localStorage.setItem(SIGNED, '0');
       return setAccount({ status: 'out', user: null, profile: null });
     }
+    localStorage.setItem(SIGNED, '1');
     void import('./sync').then((s) => s.startSync(db, m.fs, u.uid));
+    void import('./publicLists').then((x) => x.startPublicLists(db, m.fs, u.uid));
     void import('./remote').then((r) => r.startRemote(db, m.fs, u.uid));
     startFollowers(db, m.fs, u.uid);
     void import('./youtube').then((y) =>
@@ -146,6 +167,7 @@ function toProfile(uid: string, d: Record<string, unknown>): Profile {
     share: d.share !== false,
     nowPlaying: (d.nowPlaying as NowPlaying | null) ?? null,
     createdAt: Number(d.createdAt ?? 0),
+    top: Array.isArray(d.top) ? (d.top as { name: string; id: number }[]).slice(0, 10) : [],
   };
 }
 
@@ -283,7 +305,7 @@ export async function deleteAccount() {
 }
 
 /** Foto de perfil: se recorta en cuadrado y se guarda pequeña (sin servicio de archivos aparte). */
-export async function photoFromFile(file: File): Promise<string> {
+export async function photoFromFile(file: File, size = 160): Promise<string> {
   const img = new Image();
   img.src = URL.createObjectURL(file);
   try {
@@ -292,7 +314,6 @@ export async function photoFromFile(file: File): Promise<string> {
     URL.revokeObjectURL(img.src);
     throw new Error('No se puede leer esa imagen. Prueba con una foto JPG o PNG.');
   }
-  const size = 160;
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const s = Math.min(img.naturalWidth, img.naturalHeight);
@@ -324,6 +345,49 @@ export async function findByUsername(name: string): Promise<Profile | null> {
     const uid = ref.data().uid as string;
     const snap = await m.fs.getDoc(m.fs.doc(db, 'users', uid));
     return snap.exists() ? toProfile(uid, snap.data()) : null;
+  });
+}
+
+export async function getProfile(uid: string): Promise<Profile | null> {
+  return run(async ({ db, m }) => {
+    const snap = await m.fs.getDoc(m.fs.doc(db, 'users', uid));
+    return snap.exists() ? toProfile(uid, snap.data()) : null;
+  });
+}
+
+/** A quién sigues (una lectura por persona; para elegir con quién compartir una lista). */
+export async function listFollowing(): Promise<Profile[]> {
+  return run(async ({ auth, db, m }) => {
+    const me = auth.currentUser?.uid;
+    if (!me) return [];
+    const snap = await m.fs.getDocs(m.fs.collection(db, 'users', me, 'following'));
+    const all = await Promise.all(snap.docs.slice(0, 100).map((d) => m.fs.getDoc(m.fs.doc(db, 'users', d.id)).catch(() => null)));
+    return all.filter((s) => s?.exists()).map((s) => toProfile(s!.id, s!.data()!)).sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username, 'es'));
+  });
+}
+
+/** ¿Sigues a esta persona? */
+export async function isFollowing(uid: string): Promise<boolean> {
+  if (followersStop) return followingIds.has(uid);
+  return run(async ({ auth, db, m }) => {
+    const me = auth.currentUser?.uid;
+    if (!me) return false;
+    const snap = await m.fs.getDoc(m.fs.doc(db, 'users', me, 'following', uid));
+    return snap.exists();
+  });
+}
+
+/** Espera a que se sepa si hay sesión (Firebase restaura la sesión al arrancar). */
+export function whenAccountKnown(): Promise<Account> {
+  if (account.status !== 'loading') return Promise.resolve(account);
+  void boot();
+  return new Promise((resolve) => {
+    const l = () => {
+      if (account.status === 'loading') return;
+      listeners.delete(l);
+      resolve(account);
+    };
+    listeners.add(l);
   });
 }
 
@@ -381,11 +445,18 @@ export function markFollowersSeen() {
   emitFollowers();
 }
 let followersStop: (() => void) | null = null;
+/** A quién sigues y quién te sigue (uids): sirven para «Os seguís» y «Te sigue» sin leer nada más. */
+let followingIds = new Set<string>();
+let followerIds = new Set<string>();
+const relListeners = new Set<() => void>();
 function stopFollowers() {
   followersStop?.();
   followersStop = null;
   followers = [];
+  followingIds = new Set();
+  followerIds = new Set();
   emitFollowers();
+  relListeners.forEach((l) => l());
 }
 function startFollowers(db: Firestore, fs: typeof import('firebase/firestore'), me: string) {
   stopFollowers();
@@ -402,19 +473,44 @@ function startFollowers(db: Firestore, fs: typeof import('firebase/firestore'), 
   let seq = 0;
   // la primera vez en este aparato no se avisa de los seguidores que ya tenías
   if (!localStorage.getItem(`onda.followersNotified.${me}`)) localStorage.setItem(`onda.followersNotified.${me}`, String(Date.now()));
-  followersStop = fs.onSnapshot(
+  // Perfiles de quien te sigue: se leen una vez cada uno (antes, cada cambio volvía a leerlos todos)
+  const profiles = new Map<string, Profile | null>();
+  let docs: { id: string; since: number }[] = [];
+  const rebuild = () => {
+    followers = docs
+      .map((d) => {
+        const p = profiles.get(d.id);
+        return p ? { ...p, since: d.since, following: followingIds.has(d.id) } : null;
+      })
+      .filter((x): x is Follower => !!x)
+      .sort((a, b) => b.since - a.since);
+    emitFollowers();
+  };
+  const followingStop = fs.onSnapshot(
+    fs.collection(db, 'users', me, 'following'),
+    (snap) => {
+      followingIds = new Set(snap.docs.map((d) => d.id));
+      rebuild();
+      relListeners.forEach((l) => l());
+    },
+    () => {},
+  );
+  const followersOnly = fs.onSnapshot(
     fs.collection(db, 'users', me, 'followers'),
     async (snap) => {
       const my = ++seq;
-      const list = await Promise.all(
-        snap.docs.map(async (d) => {
-          const [p, back] = await Promise.all([fs.getDoc(fs.doc(db, 'users', d.id)), fs.getDoc(fs.doc(db, 'users', me, 'following', d.id)).catch(() => null)]);
-          return p.exists() ? { ...toProfile(d.id, p.data()), since: Number(d.data().since) || 0, following: !!back?.exists() } : null;
+      docs = snap.docs.map((d) => ({ id: d.id, since: Number(d.data().since) || 0 }));
+      followerIds = new Set(docs.map((d) => d.id));
+      relListeners.forEach((l) => l());
+      const missing = docs.filter((d) => !profiles.has(d.id));
+      await Promise.all(
+        missing.map(async (d) => {
+          const p = await fs.getDoc(fs.doc(db, 'users', d.id)).catch(() => null);
+          profiles.set(d.id, p?.exists() ? toProfile(d.id, p.data()) : null);
         }),
-      ).catch(() => null);
-      if (!list || my !== seq) return;
-      followers = list.filter((x): x is Follower => !!x).sort((a, b) => b.since - a.since);
-      emitFollowers();
+      );
+      if (my !== seq) return;
+      rebuild();
       // aviso del sistema por los seguidores nuevos (una vez cada uno, y solo con Onda escondida)
       const NOTIFIED = `onda.followersNotified.${me}`;
       const last = Number(localStorage.getItem(NOTIFIED) || 0);
@@ -429,6 +525,10 @@ function startFollowers(db: Firestore, fs: typeof import('firebase/firestore'), 
       /* sin reglas nuevas todavía: la lista se queda vacía */
     },
   );
+  followersStop = () => {
+    followingStop();
+    followersOnly();
+  };
 }
 
 export interface Friend extends Profile {
@@ -464,13 +564,13 @@ export function watchFriends(onChange: (friends: Friend[]) => void, onError: (e:
             if (subs.has(id)) continue;
             subs.set(
               id,
-              m.fs.onSnapshot(m.fs.doc(db, 'users', id), async (s) => {
+              m.fs.onSnapshot(m.fs.doc(db, 'users', id), (s) => {
                 if (!s.exists()) {
                   data.delete(id);
                   return emit();
                 }
-                const back = await m.fs.getDoc(m.fs.doc(db, 'users', id, 'following', me)).catch(() => null);
-                data.set(id, { ...toProfile(id, s.data()), mutual: !!back?.exists() });
+                // «Te sigue» sale de tu lista de seguidores (ya está en memoria): sin otra lectura
+                data.set(id, { ...toProfile(id, s.data()), mutual: followerIds.has(id) });
                 emit();
               }),
             );
@@ -482,8 +582,16 @@ export function watchFriends(onChange: (friends: Friend[]) => void, onError: (e:
     })
     .catch((e) => onError(friendly(e)));
 
+  // si alguien empieza o deja de seguirte, se actualiza «Te sigue»
+  const onRel = () => {
+    for (const [id, f] of data) data.set(id, { ...f, mutual: followerIds.has(id) });
+    if (data.size) emit();
+  };
+  relListeners.add(onRel);
+
   return () => {
     stopped = true;
+    relListeners.delete(onRel);
     listUnsub?.();
     subs.forEach((u) => u());
   };

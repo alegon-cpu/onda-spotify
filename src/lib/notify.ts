@@ -3,6 +3,7 @@
 // con la API de notificaciones (pide permiso una vez, desde Ajustes).
 import { appAtLeast, isAndroid, isNativeApp } from './device';
 import { settingsStore } from './store';
+import { tr } from './i18n';
 
 type Cap = { nativePromise?: (p: string, m: string, o: unknown) => Promise<unknown> };
 const cap = () => (window as unknown as { Capacitor?: Cap }).Capacitor;
@@ -22,6 +23,7 @@ export async function askNotifyPermission(): Promise<boolean> {
 
 export async function notify(title: string, body: string) {
   if (settingsStore.get().notifications === false) return;
+  ({ title, body } = { title: tr(title), body: tr(body) });
   try {
     if (nativeOk()) return void (await cap()!.nativePromise!('OndaMedia', 'notify', { title, body }));
     if (!('Notification' in window) || Notification.permission !== 'granted') return;

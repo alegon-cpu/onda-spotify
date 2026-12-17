@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { cachedSearch, localSuggestions, saveSearch } from '../lib/searchCache';
+import { sizedArt } from '../lib/artwork';
 import { catalog, dz, fromDz, type DzAlbum, type DzArtist } from '../lib/deezer';
 import { searchTracks, getApiKey, videoIdFromUrl } from '../lib/youtube';
 import type { Track } from '../lib/types';
@@ -54,11 +56,23 @@ export function SearchView() {
 
   useEffect(() => {
     if (!query || mode !== 'catalog') return;
+    // ya buscado hace poco en este aparato: al momento y sin gastar datos
+    const hit = cachedSearch(query);
+    if (hit) {
+      setRes(hit);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     let alive = true;
     setLoading(true);
     setError(null);
     Promise.all([catalog.searchTracks(query, 20), catalog.searchArtists(query, 10), catalog.searchAlbums(query, 12)])
-      .then(([t, a, al]) => alive && setRes({ tracks: t.map((x) => fromDz(x)), artists: a, albums: al }))
+      .then(([t, a, al]) => {
+        const r = { tracks: t.map((x) => fromDz(x)), artists: a, albums: al };
+        saveSearch(query, r);
+        if (alive) setRes(r);
+      })
       .catch((e: Error) => alive && setError(e.message))
       .finally(() => alive && setLoading(false));
     return () => {
@@ -88,6 +102,8 @@ export function SearchView() {
   };
 
   const best = res?.artists[0];
+  // sugerencias al momento, con lo que ya hay en el aparato
+  const sugg = useMemo(() => localSuggestions(q, recent, 6), [q, recent]);
 
   return (
     <div className="search-page">
@@ -104,6 +120,7 @@ export function SearchView() {
           ref={input}
           type="search"
           placeholder="¿Qué te apetece escuchar?"
+          aria-label="Buscar canciones, artistas o álbumes"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           enterKeyHint="search"
@@ -121,6 +138,35 @@ export function SearchView() {
         </div>
       )}
 
+      {sugg.length > 0 && mode === 'catalog' && (
+        <ul className="suggest" aria-label="Sugerencias">
+          {sugg.map((g, i) => (
+            <li key={i}>
+              <button
+                className="suggest-item"
+                onClick={() => {
+                  if (g.kind === 'recent') return setQ(g.label);
+                  remember(q.trim());
+                  if (g.kind === 'artist' && g.artistId) return go({ name: 'artist', id: g.artistId });
+                  if (g.track) controls.playList([g.track], 0, `Búsqueda: ${q.trim()}`);
+                }}
+              >
+                {g.kind === 'recent' ? (
+                  <span className="suggest-ico" aria-hidden>↺</span>
+                ) : g.img ? (
+                  <img className={g.kind === 'artist' ? 'round' : ''} src={sizedArt(g.img, 96)} alt="" loading="lazy" />
+                ) : (
+                  <span className="suggest-ico" aria-hidden>♪</span>
+                )}
+                <span className="suggest-text">
+                  <span className="ellipsis">{g.label}</span>
+                  {g.sub && <span className="muted small ellipsis">{g.sub}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {loading && <Loading label="Buscando…" />}
       {error && <p className="error">{error}</p>}
 
