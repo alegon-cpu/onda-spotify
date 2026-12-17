@@ -70,9 +70,16 @@ const fixedApk = join(tmp, 'Onda.apk');
 const fixedExe = join(tmp, 'Onda-Setup.exe');
 copyFileSync(apk, fixedApk);
 copyFileSync(exe, fixedExe);
+// actualización pequeña del PC (si se preparó con scripts/pack-asar.mjs)
+const asarGz = join(root, 'instaladores', `Onda-app-${version}.asar.gz`);
+const extra = [];
+if (existsSync(asarGz)) {
+  extra.push(join(tmp, 'Onda-app.asar.gz'));
+  copyFileSync(asarGz, extra[0]);
+}
 
 try {
-  gh('release', 'create', tag, fixedApk, fixedExe, '-R', repo, '--title', `Onda ${version}`, '--notes', notes || `Onda ${version}`, '--draft');
+  gh('release', 'create', tag, fixedApk, fixedExe, ...extra, '-R', repo, '--title', `Onda ${version}`, '--notes', notes || `Onda ${version}`, '--draft');
   console.log(`Subida ${tag} como borrador: Onda.apk y Onda-Setup.exe`);
 } finally {
   rmSync(tmp, { recursive: true, force: true });

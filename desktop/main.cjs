@@ -41,6 +41,12 @@ ipcMain.handle('onda:install-update', async (e, url) => {
   if (typeof url !== 'string' || !url.startsWith(UPDATE_PREFIX)) throw new Error('Dirección de descarga no válida.');
   if (updating) return;
   updating = true;
+  // Primero la actualización pequeña (solo el código de la app, unos MB); si no se puede, la completa
+  try {
+    if (await lightUpdate(e)) return;
+  } catch {
+    /* se sigue con el instalador completo */
+  }
   try {
     const res = await fetch(url, { redirect: 'follow' });
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
@@ -63,23 +69,12 @@ ipcMain.handle('onda:install-update', async (e, url) => {
     // Primero se cierra Onda del todo y luego se instala: un ayudante oculto espera a que este
     // proceso termine, ejecuta el instalador en silencio (/S) y este vuelve a abrir Onda (--force-run).
     // Así nunca hay que cerrarla a mano.
-    const q = (x) => `'${String(x).replace(/'/g, "''")}'`;
-    const ps = [
-      `try { Wait-Process -Id ${process.pid} -Timeout 15 -ErrorAction Stop } catch {}`,
-      // y a que se cierren también sus procesos de ayuda (pantalla, sonido…)
-      `try { Get-Process -Name 'Onda' -ErrorAction Stop | Wait-Process -Timeout 10 -ErrorAction Stop } catch {}`,
-      `Start-Process -FilePath ${q(file)} -ArgumentList '/S','--force-run' -Wait`,
+    runHelper([
+      `Start-Process -FilePath ${psq(file)} -ArgumentList '/S','--force-run' -Wait`,
       // por si el instalador no la abriera: se abre aquí (si ya está abierta, no pasa nada)
       `Start-Sleep -Seconds 2`,
-      `if (-not (Get-Process -Name 'Onda' -ErrorAction SilentlyContinue)) { Start-Process -FilePath ${q(process.execPath)} }`,
-    ].join('; ');
-    require('node:child_process')
-      .spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true,
-      })
-      .unref();
+      `if (-not (Get-Process -Name 'Onda' -ErrorAction SilentlyContinue)) { Start-Process -FilePath ${psq(process.execPath)} }`,
+    ]);
     // cerrar ya y del todo (sin esperas de la página ni de la bandeja)
     quitting = true;
     saveWinState(true);
@@ -91,6 +86,98 @@ ipcMain.handle('onda:install-update', async (e, url) => {
     throw new Error('No se pudo descargar la app nueva: ' + (err?.message || err));
   }
 });
+
+/** Ayudante oculto: espera a que Onda se cierre del todo y hace lo que se le pida (instalar, cambiar archivos…). */
+function runHelper(lines) {
+  const ps = [
+    `try { Wait-Process -Id ${process.pid} -Timeout 15 -ErrorAction Stop } catch {}`,
+    `try { Get-Process -Name 'Onda' -ErrorAction Stop | Wait-Process -Timeout 10 -ErrorAction Stop } catch {}`,
+    ...lines,
+  ].join('; ');
+  require('node:child_process')
+    .spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    })
+    .unref();
+}
+const psq = (x) => `'${String(x).replace(/'/g, "''")}'`;
+
+/**
+ * Actualización pequeña: cuando la versión nueva usa el mismo Electron que la instalada, solo cambia
+ * el código de Onda para PC (resources/app.asar, unos MB comprimido). Se baja eso, se comprueba que
+ * llega entero y sin cambios (huella SHA-256), y con Onda cerrada se pone en su sitio y se abre otra vez.
+ * Si algo no cuadra devuelve false y se usa el instalador completo de siempre.
+ */
+async function lightUpdate(e) {
+  if (!app.isPackaged) return false;
+  const res = await fetch(`${APP_ORIGIN}/version.json?t=${Date.now()}`, { cache: 'no-store' });
+  const a = (await res.json())?.app?.asar;
+  if (!a || typeof a.url !== 'string' || !a.url.startsWith(UPDATE_PREFIX) || a.electron !== process.versions.electron || !/^[0-9a-f]{64}$/.test(a.sha256 || '')) return false;
+  const target = path.join(process.resourcesPath, 'app.asar');
+  // si una vez no se pudo poner esta versión, ya no se intenta: instalador completo (nunca en bucle)
+  const failMark = path.join(app.getPath('userData'), `light-update-failed-${String(a.version).replace(/[^\d.]/g, '')}`);
+  if (fs.existsSync(failMark)) return false;
+  // hay que poder escribir junto al programa (instalación normal, no la portátil de solo lectura)
+  try {
+    fs.accessSync(process.resourcesPath, fs.constants.W_OK);
+  } catch {
+    return false;
+  }
+  const dl = await fetch(a.url, { redirect: 'follow' });
+  if (!dl.ok || !dl.body) return false;
+  const total = Number(a.size) || Number(dl.headers.get('content-length')) || 0;
+  const tmp = path.join(app.getPath('temp'), 'Onda-app-update.bin'); // sin «.asar»: Electron trata esos nombres aparte
+  const hash = require('node:crypto').createHash('sha256');
+  const gunzip = require('node:zlib').createGunzip();
+  const out = fs.createWriteStream(tmp);
+  const done = new Promise((r, j) => {
+    out.on('finish', r);
+    out.on('error', j);
+    gunzip.on('error', j);
+  });
+  gunzip.pipe(out);
+  let got = 0;
+  let last = -1;
+  for await (const chunk of dl.body) {
+    got += chunk.length;
+    hash.update(chunk);
+    if (!gunzip.write(chunk)) await new Promise((r) => gunzip.once('drain', r));
+    const pct = total ? Math.min(99, Math.floor((got * 100) / total)) : -1;
+    if (pct !== last && !e.sender.isDestroyed()) {
+      last = pct;
+      e.sender.send('onda:update-progress', pct);
+    }
+  }
+  gunzip.end();
+  await done;
+  if (hash.digest('hex') !== a.sha256) {
+    fs.rm(tmp, { force: true }, () => {});
+    return false;
+  }
+  const ver = String(a.version || '').replace(/[^\d.]/g, '');
+  runHelper([
+    // cambiar el archivo (con reintentos por si Windows aún lo tiene cogido); si no se puede, Onda se abre como estaba
+    `$ok = $false; for ($i = 0; $i -lt 20; $i++) { try { Copy-Item -LiteralPath ${psq(tmp)} -Destination ${psq(target)} -Force -ErrorAction Stop; $ok = $true; break } catch { Start-Sleep -Milliseconds 500 } }`,
+    `if (-not $ok) { New-Item -ItemType File -Force -Path ${psq(failMark)} | Out-Null }`,
+    `Remove-Item -LiteralPath ${psq(tmp)} -Force -ErrorAction SilentlyContinue`,
+    // que «Aplicaciones instaladas» de Windows enseñe la versión nueva
+    ...(ver
+      ? [
+          `Get-ChildItem 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object { $k = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; if ($k.DisplayIcon -like ${psq('*' + process.execPath + '*')}) { Set-ItemProperty $_.PSPath -Name DisplayVersion -Value '${ver}'; Set-ItemProperty $_.PSPath -Name DisplayName -Value 'Onda ${ver}' } }`,
+        ]
+      : []),
+    `Start-Process -FilePath ${psq(process.execPath)}`,
+  ]);
+  if (!e.sender.isDestroyed()) e.sender.send('onda:update-progress', 100);
+  quitting = true;
+  saveWinState(true);
+  discord.stop();
+  tray?.destroy();
+  setTimeout(() => app.exit(0), 300);
+  return true;
+}
 
 async function enableAdblock(ses) {
   ses.registerPreloadScript({ type: 'frame', filePath: path.join(__dirname, 'yt-preload.cjs') });
@@ -151,7 +238,7 @@ function saveWinState(now) {
 }
 
 let win;
-function createWindow() {
+function createWindow(visible = true) {
   const saved = loadWinState();
   win = new BrowserWindow({
     width: saved.bounds?.width ?? 1280,
@@ -177,6 +264,7 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => {
+    if (!visible) return; // recreada en la bandeja para una orden (p. ej. «Reproducir»): se queda escondida
     if (saved.fullscreen) win.setFullScreen(true);
     else if (saved.maximized) win.maximize();
     win.show();
@@ -192,16 +280,20 @@ function createWindow() {
     }
   });
   // Avisar a Onda cuando la ventana no se ve, para que no gaste dibujando (la música sigue sonando)
+  // (con su propia ventana: la global puede haberse liberado ya)
+  const w = win;
   const tellHidden = (hidden) => () => {
-    if (!win.isDestroyed()) win.webContents.send('onda:hidden', hidden);
+    if (!w.isDestroyed()) w.webContents.send('onda:hidden', hidden);
   };
   win.on('minimize', tellHidden(true));
   win.on('hide', tellHidden(true));
   win.on('restore', tellHidden(false));
   win.on('show', tellHidden(false));
+  win.on('hide', armRelease);
+  win.on('show', armRelease);
   // Ventana en segundo plano (p. ej. jugando con Onda detrás): Onda quita los adornos animados
   const tellFocus = (f) => () => {
-    if (!win.isDestroyed()) win.webContents.send('onda:focused', f);
+    if (!w.isDestroyed()) w.webContents.send('onda:focused', f);
   };
   win.on('blur', tellFocus(false));
   win.on('focus', tellFocus(true));
@@ -230,6 +322,8 @@ function createWindow() {
     }
   });
 
+  // creada escondida (desde la bandeja): que Onda sepa que no se ve y no gaste dibujando
+  if (!visible) win.webContents.once('did-finish-load', () => win && !win.isDestroyed() && win.webContents.send('onda:hidden', true));
   void win.loadURL(APP_URL);
 }
 
@@ -243,7 +337,38 @@ let mini = false;
 let miniBack = null; // cómo estaba la ventana antes del mini reproductor
 let now = null; // { playing, title, artist }
 
+// ---------- Bandeja ligera ----------
+// En la bandeja y sin sonar nada durante 10 minutos, la ventana se libera entera (la página de Onda
+// es lo que más memoria usa: unos 150-250 MB). Al volver a abrir Onda se crea otra vez y sigue donde
+// estabas (tu cola y tu canción se guardan en el aparato). La música nunca se corta: con algo
+// sonando no se libera.
+const RELEASE_AFTER = 10 * 60 * 1000;
+let releaseTimer = null;
+let pendingCmd = null;
+function armRelease() {
+  clearTimeout(releaseTimer);
+  releaseTimer = null;
+  if (!win || win.isDestroyed() || win.isVisible() || !tray || !closeToTray || quitting || updating || now?.playing) return;
+  releaseTimer = setTimeout(() => {
+    releaseTimer = null;
+    if (!win || win.isDestroyed() || win.isVisible() || now?.playing || quitting || updating) return;
+    saveWinState(true);
+    discord.update(null);
+    win.destroy();
+    win = null;
+    now = null;
+    updateTray();
+  }, RELEASE_AFTER);
+}
+/** Si la ventana se liberó, se crea otra (visible o escondida). */
+function ensureWin(visible) {
+  if (win && !win.isDestroyed()) return false;
+  createWindow(visible);
+  return true;
+}
+
 function showWin() {
+  if (ensureWin(true)) return;
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
   if (!win.isVisible()) win.show();
@@ -251,6 +376,17 @@ function showWin() {
 }
 /** Manda una orden al reproductor de Onda: toggle, next o previous */
 function media(cmd) {
+  if (ensureWin(false)) {
+    // ventana recién creada: la orden se manda cuando Onda haya cargado y recuperado tu cola
+    pendingCmd = cmd;
+    win.webContents.once('did-finish-load', () =>
+      setTimeout(() => {
+        if (pendingCmd && win && !win.isDestroyed()) win.webContents.send('onda:media', pendingCmd);
+        pendingCmd = null;
+      }, 2500),
+    );
+    return;
+  }
   if (win && !win.isDestroyed()) win.webContents.send('onda:media', cmd);
 }
 function setMini(on) {
@@ -324,10 +460,12 @@ ipcMain.on('onda:now', (e, a) => {
   if (JSON.stringify(next) === JSON.stringify(now)) return;
   now = next;
   updateTray();
+  armRelease();
 });
 ipcMain.on('onda:mini', (e, on) => fromOnda(e) && setMini(!!on));
 ipcMain.on('onda:close-to-tray', (e, on) => {
   if (fromOnda(e)) closeToTray = !!on;
+  armRelease();
 });
 
 app.whenReady().then(async () => {
@@ -338,7 +476,11 @@ app.whenReady().then(async () => {
   registerShortcuts();
 });
 
-app.on('window-all-closed', () => app.quit());
+// Sin ventanas: se cierra, salvo que se haya liberado para ahorrar memoria (sigue en la bandeja)
+app.on('window-all-closed', () => {
+  if (tray && closeToTray && !quitting) return;
+  app.quit();
+});
 app.on('before-quit', () => {
   quitting = true;
   discord.stop();

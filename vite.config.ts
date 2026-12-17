@@ -5,6 +5,16 @@ import pkg from './package.json' with { type: 'json' };
 // Versión de la app instalada (PC y Android): solo sube cuando cambia su código, no con cada cambio web
 import appPkg from './desktop/package.json' with { type: 'json' };
 import changelog from './src/changelog.json' with { type: 'json' };
+import { existsSync, readFileSync } from 'node:fs';
+
+// Actualización pequeña del PC (solo el código de la app): la prepara scripts/pack-asar.mjs
+const asarInfo = (() => {
+  const f = new URL('./desktop/app-asar.json', import.meta.url);
+  if (!existsSync(f)) return undefined;
+  const a = JSON.parse(readFileSync(f, 'utf8')) as { version: string; electron: string; sha256: string; size: number };
+  if (a.version !== appPkg.version) return undefined; // de otra versión: mejor el instalador completo
+  return { ...a, url: `https://github.com/alegon-cpu/onda-spotify/releases/download/v${a.version}/Onda-app.asar.gz` };
+})();
 
 // /version.json: la versión publicada y sus novedades. La app la mira para saber si hay que actualizar.
 const versionFile = (): Plugin => {
@@ -15,7 +25,7 @@ const versionFile = (): Plugin => {
     JSON.stringify({
       version: pkg.version,
       notes: changelog.find((c) => c.version === pkg.version)?.notes ?? [],
-      app: { version: appPkg.version, apk: REL + 'Onda.apk', exe: REL + 'Onda-Setup.exe' },
+      app: { version: appPkg.version, apk: REL + 'Onda.apk', exe: REL + 'Onda-Setup.exe', ...(asarInfo ? { asar: asarInfo } : {}) },
     });
   return {
     name: 'onda-version',

@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.4.0",
+    "notes": [
+      "PC: a partir de ahora las actualizaciones son pequeñas (unos MB en vez de bajar el instalador entero de 120 MB)",
+      "PC: con Onda en la bandeja y sin sonar nada durante 10 minutos, se libera la ventana y deja de ocupar memoria; al abrirla sigue donde estabas",
+      "Onda abre antes y gasta menos datos: sus archivos se guardan en el aparato y ya no se vuelven a comprobar cada vez",
+      "Móvil: con la pantalla bloqueada, Inicio ya no se recalcula con cada canción (menos batería)",
+      "Las fichas de artistas, álbumes y canciones se guardan en el aparato días o semanas: salen al momento y gastan menos datos"
+    ]
+  },
+  {
     "version": "2.3.0",
     "notes": [
       "Perfiles: toca a un amigo para ver su perfil, lo que más escucha y sus listas públicas",

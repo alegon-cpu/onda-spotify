@@ -1,5 +1,6 @@
 import { Welcome } from '../components/Welcome';
 import { useEffect, useState } from 'react';
+import { appHidden, onVisibility } from '../lib/visibility';
 import { useAccount } from '../lib/cloud';
 import { buildHome, cachedHome, type Shelf as ShelfT } from '../lib/recs';
 import { favoritesStore, playlistsStore, playsStore, settingsStore, useStore } from '../lib/store';
@@ -31,15 +32,22 @@ export function HomeView() {
   const { go } = useRouter();
   const { controls } = usePlayerCtx();
 
+  // Inicio se recalcula al escuchar algo nuevo, pero no con el móvil bloqueado o Onda escondida
+  // (nadie lo ve y gasta batería y datos): se hace una vez al volver a mirarla.
+  const [shown, setShown] = useState(!appHidden());
+  useEffect(() => onVisibility(() => setShown(!appHidden())), []);
+  const [builtFor, setBuiltFor] = useState(-1);
   useEffect(() => {
+    const n = plays.length;
+    if (!shown || builtFor === n) return;
     let alive = true;
     buildHome()
-      .then((s) => alive && (setShelves(s), setError(null)))
+      .then((s) => alive && (setShelves(s), setError(null), setBuiltFor(n)))
       .catch((e: Error) => alive && setError(e.message));
     return () => {
       alive = false;
     };
-  }, [plays.length]);
+  }, [plays.length, shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Accesos rápidos: favoritos + listas + mixes
   const mixes = shelves?.find((s) => s.kind === 'mixes');

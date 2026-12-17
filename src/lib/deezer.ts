@@ -1,6 +1,7 @@
 // Catálogo musical gratuito (API pública de Deezer, sin clave) para buscar y descubrir.
 // La API no permite CORS, así que se usa JSONP. La música se reproduce siempre desde YouTube.
 import type { Track } from './types';
+import { cacheGet, cachePut } from './dzCache';
 
 export interface DzArtist { id: number; name: string; picture_medium: string; picture_big: string; picture_xl?: string; nb_fan?: number; nb_album?: number }
 export interface DzAlbum { id: number; title: string; cover_medium: string; cover_big: string; cover_xl?: string; artist?: DzArtist; release_date?: string; record_type?: string; tracks?: { data: DzTrack[] } }
@@ -71,6 +72,12 @@ export async function dz<T>(path: string, ttl = TTL): Promise<T> {
   } catch {
     /* nada */
   }
+  // fichas de artistas, álbumes y canciones: guardadas en el aparato entre sesiones
+  const kept = await cacheGet<T>(key);
+  if (kept !== undefined) {
+    mem.set(key, { at: Date.now(), data: kept });
+    return kept;
+  }
   await slot();
   try {
     let data: T;
@@ -85,6 +92,7 @@ export async function dz<T>(path: string, ttl = TTL): Promise<T> {
     }
     const v = { at: Date.now(), data };
     mem.set(key, v);
+    void cachePut(key, data);
     try {
       sessionStorage.setItem('dz:' + key, JSON.stringify(v));
     } catch {
