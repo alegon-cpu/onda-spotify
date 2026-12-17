@@ -1283,3 +1283,5 @@ body { background: var(--bg); }
 .fl-paste { width: 100%; min-width: 0; resize: vertical; font-size: 13px; line-height: 1.45; }
 .fl-body kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid rgb(var(--fg) / .2); border-bottom-width: 2px; border-radius: 4px; background: rgb(var(--fg) / .06); }
 .full-list > *, .fl-way { flex: none; }
+/* Los botones de la ventana van pegados a la esquina, por encima del margen de la app */
+@media (min-width: 900px) { :root.desktop-app .titlebar .win-buttons { margin-right: -10px; } }

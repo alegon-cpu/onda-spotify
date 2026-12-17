@@ -278,6 +278,9 @@ export function SettingsView() {
           </Row>
         )}
         {canEq && <EqRow bass={s.eqBass ?? 0} treble={s.eqTreble ?? 0} />}
+        <Row title="Vídeo en pantalla grande" desc="Al abrir la canción en grande se ve el vídeo en vez de la portada. En el resto de Onda sigue la portada y el vídeo no se carga, para gastar menos.">
+          <Toggle label="Vídeo en pantalla grande" checked={!!s.videoFull} onChange={(v) => updateSettings({ videoFull: v })} />
+        </Row>
         <Row title="Ahorro de datos" desc={`Busca menos canciones por adelantado y gasta menos datos.${isMobile ? ' «Automático» lo activa con datos móviles.' : ''}`}>
           <div className="seg">
             {(

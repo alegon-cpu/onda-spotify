@@ -10,6 +10,7 @@ import { appHidden, onVisibility } from '../lib/visibility';
 import { onDataSaverChange, savingData } from '../lib/dataSaver';
 import { loadYouTubeApi, YT_STATE, type YTPlayer } from '../lib/ytPlayer';
 import { resumeAt as longResume, savePos } from '../lib/resume';
+import { onVideoVisible, videoVisible } from '../components/VideoDock';
 
 /**
  * ¿Hay que buscarle (o volver a buscarle) el vídeo? Las canciones del catálogo guardadas en listas,
@@ -141,14 +142,15 @@ export function usePlayer(hostId: string) {
   useEffect(() => registerSleepPause(() => playerRef.current?.pauseVideo()), []);
   const sendQuality = useCallback(() => {
     const f = document.getElementById(hostId) as HTMLIFrameElement | null;
-    // El vídeo no se ve nunca: siempre la calidad más baja (144p). El sonido no cambia con la calidad.
-    f?.contentWindow?.postMessage({ onda: 'quality', level: 'small' }, '*');
+    // Si el vídeo no se ve, la calidad más baja (144p): el sonido no cambia con la calidad
+    f?.contentWindow?.postMessage({ onda: 'quality', level: videoVisible() ? 'auto' : 'small' }, '*');
     // Apps: ecualizador (graves y agudos)
     const { eqBass = 0, eqTreble = 0 } = settingsStore.get();
     if (canEq) f?.contentWindow?.postMessage({ onda: 'eq', bass: eqBass, treble: eqTreble }, '*');
     // Apps de PC y Android: igualar el volumen entre canciones (lo hace el script de sonido del reproductor)
     f?.contentWindow?.postMessage({ onda: 'normalize', on: settingsStore.get().normalize !== false }, '*');
   }, [hostId]);
+  useEffect(() => onVideoVisible(() => sendQuality()), [sendQuality]);
   useEffect(() => {
     const offVis = onVisibility(sendQuality);
     const offSet = onDataSaverChange(sendQuality);

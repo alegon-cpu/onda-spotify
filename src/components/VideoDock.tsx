@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { settingsStore, useStore } from '../lib/store';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { Art } from './Art';
@@ -17,10 +17,40 @@ const slots: HTMLElement[] = [];
 const listeners = new Set<Listener>();
 const notify = () => listeners.forEach((l) => l());
 
+// Huecos de pantalla completa abiertos: con «Vídeo en pantalla completa» solo ahí se ve el vídeo
+let fullOpen = 0;
+const fullListeners = new Set<Listener>();
+const setFull = (d: number) => {
+  fullOpen += d;
+  fullListeners.forEach((l) => l());
+};
+const useFullOpen = () =>
+  useSyncExternalStore(
+    (l) => {
+      fullListeners.add(l);
+      return () => fullListeners.delete(l);
+    },
+    () => fullOpen > 0,
+  );
+/** ¿Se está viendo el vídeo ahora? (para pedir a YouTube buena calidad solo entonces) */
+export const videoVisible = () => {
+  const s = settingsStore.get();
+  return !!s.showVideo || (!!s.videoFull && fullOpen > 0);
+};
+const onVideoVisible = (l: Listener) => {
+  fullListeners.add(l);
+  const off = settingsStore.subscribe(l);
+  return () => {
+    fullListeners.delete(l);
+    off();
+  };
+};
+export { onVideoVisible };
+
 /** Hueco del vídeo: enseña el vídeo o, si está oculto, la portada de la canción. */
-export function VideoSlot({ className = '' }: { className?: string }) {
-  const { showVideo } = useStore(settingsStore);
-  return showVideo ? <RealSlot className={className} /> : <CoverSlot className={className} />;
+export function VideoSlot({ className = '', full = false }: { className?: string; full?: boolean }) {
+  const { showVideo, videoFull } = useStore(settingsStore);
+  return showVideo || (videoFull && full) ? <RealSlot className={className} full={full} /> : <CoverSlot className={className} />;
 }
 
 function CoverSlot({ className }: { className: string }) {
@@ -34,8 +64,13 @@ function CoverSlot({ className }: { className: string }) {
   );
 }
 
-function RealSlot({ className }: { className: string }) {
+function RealSlot({ className, full }: { className: string; full: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!full) return;
+    setFull(1);
+    return () => setFull(-1);
+  }, [full]);
   useLayoutEffect(() => {
     const el = ref.current!;
     slots.push(el);
@@ -54,7 +89,9 @@ function RealSlot({ className }: { className: string }) {
 export function VideoDock({ active, hostId }: { active: boolean; hostId: string }) {
   const [rect, setRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const raf = useRef(0);
-  const { showVideo } = useStore(settingsStore);
+  const { showVideo: always, videoFull } = useStore(settingsStore);
+  const fullOn = useFullOpen();
+  const showVideo = always || (!!videoFull && fullOn);
 
   useEffect(() => {
     if (!showVideo) return setRect(null);

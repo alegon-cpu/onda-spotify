@@ -1,5 +1,12 @@
 [
   {
+    "version": "3.0.6",
+    "notes": [
+      "Nuevo ajuste «Vídeo en pantalla grande»: al abrir la canción en grande se ve el vídeo en vez de la portada (en el resto, portada y sin cargar el vídeo)",
+      "PC: los botones de minimizar, maximizar y cerrar van pegados a la esquina de la ventana"
+    ]
+  },
+  {
     "version": "3.0.5",
     "notes": [
       "Arreglados los cortes de un instante en el sonido: Onda pedía a YouTube la calidad del vídeo una y otra vez y cada vez se recargaba un trocito; ahora se pide una sola vez por canción (hay que actualizar la app)",

@@ -374,7 +374,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
 
       <div className="np-body">
         <div ref={stageRef} className={`np-stage ${tab === 'np' ? '' : 'mini'}`}>
-          <VideoSlot className="np-video" />
+          <VideoSlot className="np-video" full />
           {state.loading && <div className="np-loading"><span className="spinner" /> Buscando la canción…</div>}
         </div>
 
