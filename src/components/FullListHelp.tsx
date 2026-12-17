@@ -1,7 +1,8 @@
 import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { fillFromFile, linkPlaylist } from "../lib/linked";
-import { detectSource } from "../lib/importer";
+import { detectSource, spotifyTrackIds, spotifyTracks } from "../lib/importer";
+import type { Item } from "../lib/listFiles";
 import type { Playlist } from "../lib/types";
 
 const EXPORTIFY = "https://exportify.app/";
@@ -20,9 +21,15 @@ export function FullListHelp({
   p: Playlist;
   onClose: () => void;
 }) {
-  const [open, setOpen] = useState<"file" | "deezer" | "split" | "keys">(
-    "file",
+  const [open, setOpen] = useState<
+    "copy" | "file" | "deezer" | "split" | "keys"
+  >(p.link?.source === "apple" ? "file" : "copy");
+  // canciones copiadas de la app de Spotify y lo que se ha leído de ellas
+  const [pasted, setPasted] = useState("");
+  const [read, setRead] = useState<{ items: Item[]; failed: number } | null>(
+    null,
   );
+  const pastedIds = spotifyTrackIds(pasted);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<[number, number]>([0, 0]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -35,11 +42,60 @@ export function FullListHelp({
     setMsg(null);
     try {
       const r = await fillFromFile(p.id, file, (d, t) => setProgress([d, t]));
+      const fixedTxt = r.fixed
+        ? ` Se han quitado ${r.fixed} que habían entrado mal (con el código de Spotify en vez del nombre).`
+        : "";
       setMsg({
         ok: true,
-        text: r.added
-          ? `Listo: ${r.added === 1 ? "1 canción nueva" : `${r.added} canciones nuevas`} en «${p.name}» (el archivo tenía ${r.total}).`
-          : `Ya tenías todas las canciones del archivo (${r.total}). No se ha repetido ninguna.`,
+        text:
+          (r.added
+            ? `Listo: ${r.added === 1 ? "1 canción nueva" : `${r.added} canciones nuevas`} en «${p.name}» (el archivo tenía ${r.total}).`
+            : `Ya tenías todas las canciones del archivo (${r.total}). No se ha repetido ninguna.`) +
+          fixedTxt,
+      });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const readPasted = async () => {
+    setBusy(true);
+    setMsg(null);
+    setRead(null);
+    try {
+      const r = await spotifyTracks(pastedIds, (d, t) => setProgress([d, t]));
+      setRead(r);
+      if (!r.items.length)
+        setMsg({
+          ok: false,
+          text: "No se ha podido leer ninguna de esas canciones.",
+        });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const readText = read
+    ? read.items.map((t) => `${t.title} - ${t.artist}`).join("\n")
+    : "";
+  const addRead = async () => {
+    if (!read) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await fillFromFile(p.id, read.items, (d, t) =>
+        setProgress([d, t]),
+      );
+      setMsg({
+        ok: true,
+        text:
+          (r.added
+            ? `Listo: ${r.added === 1 ? "1 canción nueva" : `${r.added} canciones nuevas`} en «${p.name}».`
+            : `Ya tenías todas esas canciones (${r.total}). No se ha repetido ninguna.`) +
+          (r.fixed ? ` Se han quitado ${r.fixed} que habían entrado mal.` : ""),
       });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
@@ -107,10 +163,99 @@ export function FullListHelp({
           elige una de estas maneras:
         </p>
 
+        {service === "Spotify" &&
+          section(
+            "copy",
+            "Copiando las canciones de la app de Spotify",
+            "Recomendada · sin cuenta",
+            <>
+              <ol>
+                <li>
+                  Abre «{p.name}» en la <b>app de Spotify del ordenador</b> (en
+                  la web no se puede).
+                </li>
+                <li>
+                  Haz clic en una canción, pulsa <kbd>Ctrl</kbd>+<kbd>A</kbd>{" "}
+                  para marcarlas todas y luego <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+                </li>
+                <li>
+                  Vuelve aquí, haz clic en el cuadro de abajo y pulsa{" "}
+                  <kbd>Ctrl</kbd>+<kbd>V</kbd>. Después, <b>Leer canciones</b>.
+                </li>
+              </ol>
+              <textarea
+                className="fl-input fl-paste"
+                rows={3}
+                placeholder="Pega aquí las canciones copiadas (https://open.spotify.com/track/…)"
+                aria-label="Canciones copiadas de Spotify"
+                value={pasted}
+                disabled={busy}
+                onChange={(e) => {
+                  setPasted(e.target.value);
+                  setRead(null);
+                }}
+              />
+              <div className="fl-actions">
+                <button
+                  className="btn btn-sm btn-primary"
+                  disabled={busy || !pastedIds.length}
+                  onClick={() => void readPasted()}
+                >
+                  {pastedIds.length
+                    ? `Leer ${pastedIds.length === 1 ? "1 canción" : `${pastedIds.length} canciones`}`
+                    : "Leer canciones"}
+                </button>
+              </div>
+              {read && read.items.length > 0 && (
+                <>
+                  <p className="muted small">
+                    {read.items.length} canciones leídas
+                    {read.failed
+                      ? ` (${read.failed} no se han podido leer)`
+                      : ""}
+                    . Este es el texto, por si lo quieres:
+                  </p>
+                  <textarea
+                    className="fl-input fl-paste"
+                    rows={6}
+                    readOnly
+                    value={readText}
+                    aria-label="Canciones leídas: canción - artista"
+                  />
+                  <div className="fl-actions">
+                    <button
+                      className="btn btn-sm btn-primary"
+                      disabled={busy}
+                      onClick={() => void addRead()}
+                    >
+                      Añadir a «{p.name}»
+                    </button>
+                    <button
+                      className="btn btn-sm btn-outline"
+                      onClick={() =>
+                        void navigator.clipboard
+                          ?.writeText(readText)
+                          .then(() =>
+                            setMsg({ ok: true, text: "Texto copiado." }),
+                          )
+                      }
+                    >
+                      Copiar el texto
+                    </button>
+                  </div>
+                </>
+              )}
+              <p className="muted small">
+                Lo que añadas después en Spotify, a partir de la 100, no llega
+                solo: repite estos pasos cuando quieras (no se repite nada).
+              </p>
+            </>,
+          )}
+
         {section(
           "file",
           "Con un archivo de la lista",
-          "Recomendada · gratis",
+          "Gratis",
           <>
             <ol>
               <li>

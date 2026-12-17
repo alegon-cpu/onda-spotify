@@ -1280,3 +1280,6 @@ body { background: var(--bg); }
   .hero-text h1 { font-size: clamp(28px, 7.5cqi, 72px); }
   .hero-text h1.long { font-size: clamp(24px, 5cqi, 48px); }
 }
+.fl-paste { width: 100%; min-width: 0; resize: vertical; font-size: 13px; line-height: 1.45; }
+.fl-body kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid rgb(var(--fg) / .2); border-bottom-width: 2px; border-radius: 4px; background: rgb(var(--fg) / .06); }
+.full-list > *, .fl-way { flex: none; }

@@ -75,7 +75,7 @@ export function ImportDialog() {
         <h3>Importar una lista</h3>
         <p className="muted small">
           Pega el enlace de una lista pública de Spotify, Apple Music, YouTube Music, YouTube o Deezer (también el de «Compartir»
-          de sus apps). Vale pegar
+          de sus apps), o las canciones que copies en la app de Spotify del ordenador (clic en una, Ctrl+A y Ctrl+C): así entra la lista entera, aunque pase de 100. Vale pegar
           canciones, una por línea, como <i>Artista - Canción</i>, o abrir un archivo de lista.
         </p>
         <textarea

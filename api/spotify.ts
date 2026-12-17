@@ -106,8 +106,58 @@ export async function readSpotify(link: string): Promise<SpotifyList> {
   };
 }
 
+/** Ids de canción en un texto: enlaces open.spotify.com/track/… o spotify:track:… (los que copia la app de Spotify). */
+export function trackIds(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/g)) out.push(m[1]);
+  return out;
+}
+
+export const TRACKS_MAX = 50;
+
+/**
+ * Varias canciones sueltas a la vez (hasta 50), cada una por su página pública: así se puede leer
+ * una lista entera copiando sus canciones en la app de Spotify, sin el límite de 100 de las listas.
+ * Las que no se pueden leer vuelven como null.
+ */
+async function readTracks(ids: string[]) {
+  const out: ({ id: string; title: string; artist: string; durationMs: number } | null)[] = new Array(ids.length).fill(null);
+  let next = 0;
+  const one = async (id: string) => {
+    for (let tryNo = 0; tryNo < 2; tryNo++) {
+      try {
+        const r = await readSpotify(`https://open.spotify.com/track/${id}`);
+        const t = r.tracks[0];
+        return t?.title ? { id, ...t } : null;
+      } catch (e) {
+        // una canción que no existe no se reintenta; un tropiezo de red o «demasiadas peticiones», sí
+        if (/no existe|privada/.test((e as Error).message)) return null;
+        await new Promise((ok) => setTimeout(ok, 800));
+      }
+    }
+    return null;
+  };
+  await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      while (next < ids.length) {
+        const i = next++;
+        out[i] = await one(ids[i]);
+      }
+    }),
+  );
+  return out;
+}
+
 export async function GET(request: Request): Promise<Response> {
-  const url = new URL(request.url).searchParams.get('url') ?? '';
+  const params = new URL(request.url).searchParams;
+  const tracks = params.get('tracks');
+  if (tracks !== null) {
+    const ids = tracks.split(',').filter((x) => /^[A-Za-z0-9]{22}$/.test(x)).slice(0, TRACKS_MAX);
+    if (!ids.length) return Response.json({ error: 'No hay canciones de Spotify en ese texto.' }, { status: 400 });
+    return Response.json({ tracks: await readTracks(ids) }, { headers: { 'cache-control': 's-maxage=86400' } });
+  }
+  const url = params.get('url') ?? '';
+
   try {
     const list = await readSpotify(url);
     return Response.json(list, { headers: { 'cache-control': 's-maxage=600' } });

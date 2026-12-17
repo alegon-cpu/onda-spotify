@@ -77,7 +77,7 @@ async function match(title: string, artist: string, durationMs = 0): Promise<{ t
 /** Clave de una canción de la lista original (título + artista simplificados). */
 export const srcKey = (title: string, artist: string) => `${simplify(title)}|${simplify(artist)}`;
 
-async function matchAll(
+export async function matchAll(
   items: { title: string; artist: string; durationMs?: number }[],
   onProgress: (done: number, total: number) => void,
   known?: Map<string, Track>,
@@ -134,6 +134,14 @@ export async function importFrom(input: string, onProgress: (done: number, total
     }
     case 'spotify':
     case 'apple': {
+      // muchas canciones sueltas (copiadas de la app de Spotify): se lee cada una
+      const ids = spotifyTrackIds(s);
+      if (ids.length > 1) {
+        const { items, failed } = await spotifyTracks(ids, (d, t) => onProgress(d, t));
+        if (!items.length) throw new Error('No se ha podido leer ninguna de esas canciones de Spotify.');
+        const { tracks, unmatched } = await matchAll(items, onProgress, known);
+        return { name: 'Canciones de Spotify', tracks, unmatched: unmatched + failed };
+      }
       const src = detectSource(s) as 'spotify' | 'apple';
       const data = await remoteList(src, s);
       const { tracks, unmatched } = await matchAll(data.tracks, onProgress, known);
@@ -179,6 +187,33 @@ export async function expandLink(url: string): Promise<string> {
   const data = await r.json().catch(() => ({ error: 'No se pudo abrir el enlace.' }));
   if (!r.ok || data.error || !data.url) throw new Error(data.error ?? 'No se pudo abrir el enlace.');
   return data.url;
+}
+
+/** Ids de canción de Spotify en un texto (enlaces open.spotify.com/track/… o spotify:track:…), sin repetir. */
+export function spotifyTrackIds(text: string): string[] {
+  const ids = [...text.matchAll(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|spotify:track:)([A-Za-z0-9]{22})/g)].map((m) => m[1]);
+  return [...new Set(ids)];
+}
+
+/**
+ * Título, artista y duración de muchas canciones de Spotify (las que copia su app con Ctrl+A y
+ * Ctrl+C), de 50 en 50. Así se lee una lista entera sin el límite de 100 de las listas.
+ */
+export async function spotifyTracks(ids: string[], onProgress: (done: number, total: number) => void): Promise<{ items: Item[]; failed: number }> {
+  const items: Item[] = [];
+  let failed = 0;
+  for (let i = 0; i < ids.length; i += 50) {
+    const part = ids.slice(i, i + 50);
+    const r = await fetch(`/api/spotify?tracks=${part.join(',')}`);
+    const data = await r.json().catch(() => ({ error: 'No se pudo conectar con Spotify.' }));
+    if (!r.ok || data.error) throw new Error(data.error ?? 'No se pudieron leer las canciones de Spotify.');
+    for (const t of data.tracks as ({ title: string; artist: string; durationMs: number } | null)[]) {
+      if (t) items.push({ title: t.title, artist: t.artist, durationMs: t.durationMs });
+      else failed++;
+    }
+    onProgress(Math.min(i + 50, ids.length), ids.length);
+  }
+  return { items, failed };
 }
 
 const SERVICE = { spotify: 'Spotify', apple: 'Apple Music' } as const;

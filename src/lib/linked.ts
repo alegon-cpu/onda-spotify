@@ -1,7 +1,8 @@
 // Listas enlazadas: listas importadas de Spotify, Deezer o YouTube que se mantienen al día solas.
 // Cuando la original cambia, aquí entran las canciones nuevas y se van las que se quitaron allí.
 // Lo que quitas aquí no vuelve, y lo que añades tú aquí se queda (al final de la lista).
-import { detectSource, expandLink, importFile, importFrom, remoteList, srcKey } from "./importer";
+import { detectSource, expandLink, importFile, importFrom, matchAll, remoteList, srcKey } from "./importer";
+import type { Item } from "./listFiles";
 import { createStore, playlistsStore } from "./store";
 import { trackKey, type LinkSource, type Playlist, type Track } from "./types";
 import { appHidden } from "./visibility";
@@ -148,6 +149,9 @@ export async function linkPlaylist(id: string, url: string) {
   await refreshPlaylist(id);
 }
 
+/** Canción que entró mal de un archivo: de título tiene el código de Spotify, no el nombre. */
+const codeTitle = (t: Track) => /^spotify:(track|episode|local):/i.test(t.title);
+
 /**
  * Rellena una lista enlazada con Spotify o Apple Music con un archivo de la lista entera (de
  * Exportify, por ejemplo), para tener también las canciones que su página pública no enseña.
@@ -157,20 +161,21 @@ export async function linkPlaylist(id: string, url: string) {
  */
 export async function fillFromFile(
   id: string,
-  file: File,
+  file: File | Item[],
   onProgress: (done: number, total: number) => void,
-): Promise<{ added: number; total: number }> {
+): Promise<{ added: number; total: number; fixed: number }> {
   const p = playlistsStore.get().find((x) => x.id === id);
   if (!p?.link) throw new Error("Esta lista ya no está enlazada.");
   if (p.link.source !== "spotify" && p.link.source !== "apple")
     throw new Error("Esto es para listas enlazadas con Spotify o Apple Music.");
   // lo que ya tienes, por título y artista: no se vuelve a buscar
   const known = new Map<string, Track>();
-  for (const t of p.tracks) known.set(t.src ?? srcKey(t.title, t.artist), t);
-  const r = await importFile(file, onProgress, known);
+  for (const t of p.tracks) if (!codeTitle(t)) known.set(t.src ?? srcKey(t.title, t.artist), t);
+  const r = Array.isArray(file) ? await matchAll(file, onProgress, known) : await importFile(file, onProgress, known);
   const now = Date.now();
   const have = new Set(p.tracks.map(trackKey));
   let added = 0;
+  let fixed = 0;
   playlistsStore.set((ps) =>
     ps.map((x) => {
       if (x.id !== id || !x.link) return x;
@@ -189,7 +194,9 @@ export async function fillFromFile(
         fromFile.push({ ...t, src: k, addedAt: t.addedAt ?? now });
       }
       // las que solo están aquí: añadidas por ti, o de la original pero que no salen en el archivo
-      const rest = x.tracks.filter((t) => !used.has(trackKey(t)) && !(t.src && seen.has(t.src)));
+      // (y fuera las que entraron mal de un archivo anterior, con el código «spotify:track:…» de título)
+      const rest = x.tracks.filter((t) => !codeTitle(t) && !used.has(trackKey(t)) && !(t.src && seen.has(t.src)));
+      fixed = x.tracks.length - x.tracks.filter((t) => !codeTitle(t)).length;
       return {
         ...x,
         tracks: [...fromFile, ...rest],
@@ -197,7 +204,7 @@ export async function fillFromFile(
       };
     }),
   );
-  return { added, total: r.tracks.length };
+  return { added, total: r.tracks.length, fixed };
 }
 
 const due = (p: Playlist, every = EVERY[p.link!.source]) =>

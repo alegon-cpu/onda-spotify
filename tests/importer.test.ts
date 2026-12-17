@@ -18,3 +18,16 @@ test('M3U con y sin #EXTINF', () => {
     { artist: 'Radiohead', title: 'Creep', durationMs: 0 },
   ]);
 });
+
+test('CSV de Exportify en español: no confunde «URI de la canción» con el nombre', () => {
+  const es =
+    '"URI de la canción","Nombre de la canción","URI(s) del artista","Nombre(s) del artista","URI del álbum","Nombre del álbum","URI(s) del artista del álbum","Nombre(s) del artista del álbum","Fecha de lanzamiento del álbum","Duración de la canción (ms)"\n' +
+    '"spotify:track:0vHJupzsREkNskbkuSiwF1","Let It Happen","spotify:artist:5INjqkS1o8h1imAzPqGZBb","Tame Impala, Otro","spotify:album:1","Currents","spotify:artist:5INjqkS1o8h1imAzPqGZBb","Varios","2015","467000"\n';
+  assert.deepEqual(parseCsv(es), [{ title: 'Let It Happen', artist: 'Tame Impala', durationMs: 467000 }]);
+  const en =
+    '"Track URI","Track Name","Artist URI(s)","Artist Name(s)","Album URI","Album Name","Album Artist URI(s)","Album Artist Name(s)","Track Duration (ms)"\n' +
+    '"spotify:track:1","Feelings","spotify:artist:2","STRFKR","spotify:album:3","Parallel","spotify:artist:2","Varios","213000"\n';
+  assert.deepEqual(parseCsv(en), [{ title: 'Feelings', artist: 'STRFKR', durationMs: 213000 }]);
+  const fr = '"URI du titre","Nom du titre","URI(s) de l\'artiste","Nom(s) de l\'artiste","Durée du titre (ms)"\n"spotify:track:1","Titre","spotify:artist:2","Artiste","200000"\n';
+  assert.deepEqual(parseCsv(fr), [{ title: 'Titre', artist: 'Artiste', durationMs: 200000 }]);
+});

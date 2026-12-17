@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.0.3",
+    "notes": [
+      "Lista entera de Spotify sin cuenta ni archivos: en la app de Spotify del ordenador marca las canciones (Ctrl+A), cópialas (Ctrl+C) y pégalas en «Traer la lista entera» o en «Importar lista». Onda lee cada una, te da el texto «Canción - Artista» y las añade sin repetir",
+      "Archivos de Exportify en español (y en cualquier idioma): ya se leen el nombre y el artista de cada canción, no su código de Spotify",
+      "Si una lista se rellenó mal con un archivo, al volver a elegirlo se quitan solas las canciones que se llamaban «spotify:track:…»"
+    ]
+  },
+  {
     "version": "3.0.2",
     "notes": [
       "Con el menú de una canción abierto, la página de detrás ya no se mueve con la rueda",

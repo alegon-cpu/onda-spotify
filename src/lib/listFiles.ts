@@ -37,16 +37,41 @@ export function parseCsv(text: string): Item[] {
   const rows = csvRows(text.replace(/^\uFEFF/, ''));
   if (rows.length < 2) return [];
   const head = rows[0].map((h) => h.trim().toLowerCase());
+  // Columnas que nunca son el título ni el artista: códigos y enlaces (Exportify trae «URI de la
+  // canción» antes de «Nombre de la canción», y en cada idioma se llaman distinto). Se miran también
+  // los valores: si casi todos son spotify:… o enlaces, esa columna tampoco vale.
+  const sample = rows.slice(1, 40);
+  const codeLike = (i: number) => {
+    const vals = sample.map((r) => (r[i] ?? '').trim()).filter(Boolean);
+    return vals.length > 0 && vals.filter((v) => /^(spotify|apple|deezer|youtube):|^https?:\/\/|^[A-Za-z0-9]{22}$/.test(v)).length >= vals.length * 0.6;
+  };
+  const bad = head.map((h, i) => /\buri|url\b|\blink\b|enlace|\bisrc\b|\bupc\b|(^|[ _-])id$/.test(h) || codeLike(i));
   const find = (...names: RegExp[]) => {
     for (const n of names) {
-      const i = head.findIndex((h) => n.test(h));
+      const i = head.findIndex((h, j) => !bad[j] && n.test(h));
       if (i >= 0) return i;
     }
     return -1;
   };
-  const ti = find(/^(track|song)[ _]?(name|title)$/, /^(title|name|t[ií]tulo|nombre|canci[oó]n|song|track)$/, /title|t[ií]tulo|track|song|canci/);
-  const ai = find(/^artist[ _]?name\(?s?\)?$/, /^(artist|artists|artista|artistas|creator|interprete|int[eé]rprete)$/, /artist|artista/);
-  const di = find(/duration[ _]?\(?ms\)?|duraci[oó]n[ _]?\(?ms\)?/, /^(duration|duraci[oó]n|length|time)$/);
+  const ti = find(
+    /^(track|song)[ _-]?(name|title)$/,
+    /^(nombre|t[ií]tulo) de la (canci[oó]n|pista)$/,
+    /^(title|name|t[ií]tulo|nombre|canci[oó]n|song|track)$/,
+    /title|t[ií]tulo|track|song|canci|nombre|name|titre|nom du|nome|titel|名/,
+  );
+  // el artista de la canción, no el del álbum
+  const ai = find(
+    /^artist[ _-]?name\(?s?\)?$/,
+    /^nombre\(?s?\)? del artista$/,
+    /^(artist|artists|artista|artistas|creator|interprete|int[eé]rprete)$/,
+    /^(?!.*(album|álbum|disco)).*(artist|artista|künstler|artiste|sanatçı|艺人|アーティスト)/,
+    /artist|artista/,
+  );
+  const di = find(
+    /duration[ _]?\(?ms\)?|duraci[oó]n[ _]?\(?ms\)?|\(ms\)|milli|毫秒|ミリ秒/,
+    /^(duration|duraci[oó]n|length|time|dur[eé]e|durata|dauer)$/,
+    /duraci|duration|dur[eé]e|durata|dauer/,
+  );
   if (ti < 0) throw new Error('No encuentro la columna con el título de las canciones en ese archivo.');
   const dur = (v: string | undefined) => {
     if (!v) return 0;
