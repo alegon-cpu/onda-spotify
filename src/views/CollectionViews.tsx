@@ -621,7 +621,7 @@ function LinkBar({ p }: { p: Playlist }) {
         )}
       </span>
       <span className="link-actions">
-        {link.partial && (
+        {link.source === 'spotify' && (
           <button className="btn btn-sm btn-primary" disabled={st.busy} onClick={() => setHelp(true)}>
             Traer la lista entera
           </button>

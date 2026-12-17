@@ -7,8 +7,6 @@ import type { Playlist } from "../lib/types";
 
 const EXPORTIFY = "https://exportify.app/";
 const TUNEMYMUSIC = "https://www.tunemymusic.com/es/transfer";
-const SPOTIFY_DEV = "https://developer.spotify.com/dashboard";
-const VERCEL = "https://vercel.com/";
 
 /**
  * Spotify solo deja ver las primeras 100 canciones de una lista sin su conexión oficial.
@@ -252,211 +250,158 @@ export function FullListHelp({
             </>,
           )}
 
-        {section(
-          "file",
-          "Con un archivo de la lista",
-          "Gratis",
+        {service !== "Spotify" && (
           <>
-            <ol>
-              <li>
-                Pulsa <b>Abrir Exportify</b> y entra con tu cuenta de Spotify.
-                Solo pide permiso para leer tus listas.
-              </li>
-              <li>
-                Busca «{p.name}» y pulsa <b>Export</b>. Se descarga un archivo
-                que acaba en <code>.csv</code>.
-              </li>
-              <li>
-                Vuelve aquí, pulsa <b>Elegir el archivo</b> y escoge ese archivo
-                (suele estar en Descargas).
-              </li>
-            </ol>
-            <p className="muted small">
-              Las canciones que ya tienes no se repiten ni se vuelven a buscar.
-              Lo que añadas después en Spotify, a partir de la 100, no llega
-              solo: repite estos pasos cuando quieras.
-            </p>
-            <div className="fl-actions">
-              <a
-                className="btn btn-sm btn-outline"
-                href={EXPORTIFY}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Abrir Exportify
-              </a>
-              <button
-                className="btn btn-sm btn-primary"
-                disabled={busy}
-                onClick={() => fileInput.current?.click()}
-              >
-                Elegir el archivo
-              </button>
-              <input
-                ref={fileInput}
-                type="file"
-                accept=".csv,.tsv,.txt,.m3u,.m3u8,.xspf,.xml,text/csv"
-                hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  if (f) void pickFile(f);
-                }}
-              />
-            </div>
-          </>,
-        )}
-
-        {section(
-          "deezer",
-          "Pasarla a Deezer",
-          "Se mantiene al día",
-          <>
-            <ol>
-              <li>
-                Pulsa <b>Abrir TuneMyMusic</b>, elige <b>{service}</b> como
-                origen y pega el enlace de tu lista (lo tienes en «Ver
-                original»).
-              </li>
-              <li>
-                Elige <b>Deezer</b> como destino y entra con tu cuenta de Deezer
-                (es gratis crearla). Pulsa <b>Iniciar transferencia</b>.
-              </li>
-              <li>
-                En Deezer, abre la lista nueva, pulsa{" "}
-                <b>Compartir → Copiar enlace</b> y pégalo aquí abajo.
-              </li>
-            </ol>
-            <p className="muted small">
-              Onda la lee entera y la mantiene al día con la de Deezer (no con
-              la de {service}: lo que cambies allí tendrías que pasarlo otra
-              vez). La versión gratis de TuneMyMusic tiene un límite de
-              canciones por traspaso.
-            </p>
-            <div className="fl-actions">
-              <a
-                className="btn btn-sm btn-outline"
-                href={TUNEMYMUSIC}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Abrir TuneMyMusic
-              </a>
-            </div>
-            <div className="fl-actions">
-              <input
-                className="fl-input"
-                type="url"
-                inputMode="url"
-                placeholder="https://www.deezer.com/playlist/…"
-                aria-label="Enlace de la lista de Deezer"
-                value={dz}
-                disabled={busy}
-                onChange={(e) => setDz(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void linkDeezer()}
-              />
-              <button
-                className="btn btn-sm btn-primary"
-                disabled={busy || !dz.trim()}
-                onClick={() => void linkDeezer()}
-              >
-                Enlazar con Deezer
-              </button>
-            </div>
-          </>,
-        )}
-
-        {section(
-          "split",
-          `Partirla en ${service}`,
-          undefined,
-          <>
-            <ol>
-              <li>
-                En {service}, crea listas de menos de 100 canciones con partes
-                de la tuya, por ejemplo «{p.name} 1», «{p.name} 2»…
-              </li>
-              <li>
-                En Onda, pulsa <b>Importar lista</b> y pega el enlace de cada
-                parte, con «Mantenerla al día» marcado.
-              </li>
-            </ol>
-            <p className="muted small">
-              Cada parte se mantiene al día entera, pero tendrás varias listas
-              en vez de una.
-            </p>
-            {p.link && (
-              <div className="fl-actions">
-                <a
-                  className="btn btn-sm btn-outline"
-                  href={p.link.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Abrir la lista en {service}
-                </a>
-              </div>
+            {section(
+              "file",
+              "Con un archivo de la lista",
+              "Gratis",
+              <>
+                <ol>
+                  <li>
+                    Pulsa <b>Abrir Exportify</b> y entra con tu cuenta de
+                    Spotify. Solo pide permiso para leer tus listas.
+                  </li>
+                  <li>
+                    Busca «{p.name}» y pulsa <b>Export</b>. Se descarga un
+                    archivo que acaba en <code>.csv</code>.
+                  </li>
+                  <li>
+                    Vuelve aquí, pulsa <b>Elegir el archivo</b> y escoge ese
+                    archivo (suele estar en Descargas).
+                  </li>
+                </ol>
+                <p className="muted small">
+                  Las canciones que ya tienes no se repiten ni se vuelven a
+                  buscar. Lo que añadas después en Spotify, a partir de la 100,
+                  no llega solo: repite estos pasos cuando quieras.
+                </p>
+                <div className="fl-actions">
+                  <a
+                    className="btn btn-sm btn-outline"
+                    href={EXPORTIFY}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Abrir Exportify
+                  </a>
+                  <button
+                    className="btn btn-sm btn-primary"
+                    disabled={busy}
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    Elegir el archivo
+                  </button>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept=".csv,.tsv,.txt,.m3u,.m3u8,.xspf,.xml,text/csv"
+                    hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) void pickFile(f);
+                    }}
+                  />
+                </div>
+              </>,
             )}
-          </>,
-        )}
 
-        {service === "Spotify" &&
-          section(
-            "keys",
-            "Con la conexión oficial de Spotify",
-            "Solo quien publica Onda",
-            <>
-              <p className="muted small">
-                La única manera de que se lea entera y se mantenga al día sola.
-                La hace una vez quien tiene Onda en Vercel, y vale para todos.
-              </p>
-              <ol>
-                <li>
-                  En <b>Spotify for Developers</b>, pulsa <b>Create app</b>:
-                  nombre «Onda», cualquier descripción, Redirect URI{" "}
-                  <code>https://onda-spotify.vercel.app/callback</code> y marca
-                  solo <b>Web API</b>.
-                </li>
-                <li>
-                  En la app, abre <b>Settings</b> y copia el <b>Client ID</b> y
-                  el <b>Client secret</b>.
-                </li>
-                <li>
-                  En <b>Vercel</b>, abre el proyecto →{" "}
-                  <b>Settings → Environment Variables</b> y crea{" "}
-                  <code>SPOTIFY_CLIENT_ID</code> y{" "}
-                  <code>SPOTIFY_CLIENT_SECRET</code> con esos valores (en
-                  Production).
-                </li>
-                <li>
-                  Publica otra vez Onda. Después, pulsa «Actualizar ahora» en la
-                  lista.
-                </li>
-              </ol>
-              <p className="muted small">
-                Las listas hechas por Spotify (Top, Mixes diarios…) siguen
-                viéndose solo hasta la 100.
-              </p>
-              <div className="fl-actions">
-                <a
-                  className="btn btn-sm btn-outline"
-                  href={SPOTIFY_DEV}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Abrir Spotify for Developers
-                </a>
-                <a
-                  className="btn btn-sm btn-outline"
-                  href={VERCEL}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Abrir Vercel
-                </a>
-              </div>
-            </>,
-          )}
+            {section(
+              "deezer",
+              "Pasarla a Deezer",
+              "Se mantiene al día",
+              <>
+                <ol>
+                  <li>
+                    Pulsa <b>Abrir TuneMyMusic</b>, elige <b>{service}</b> como
+                    origen y pega el enlace de tu lista (lo tienes en «Ver
+                    original»).
+                  </li>
+                  <li>
+                    Elige <b>Deezer</b> como destino y entra con tu cuenta de
+                    Deezer (es gratis crearla). Pulsa{" "}
+                    <b>Iniciar transferencia</b>.
+                  </li>
+                  <li>
+                    En Deezer, abre la lista nueva, pulsa{" "}
+                    <b>Compartir → Copiar enlace</b> y pégalo aquí abajo.
+                  </li>
+                </ol>
+                <p className="muted small">
+                  Onda la lee entera y la mantiene al día con la de Deezer (no
+                  con la de {service}: lo que cambies allí tendrías que pasarlo
+                  otra vez). La versión gratis de TuneMyMusic tiene un límite de
+                  canciones por traspaso.
+                </p>
+                <div className="fl-actions">
+                  <a
+                    className="btn btn-sm btn-outline"
+                    href={TUNEMYMUSIC}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Abrir TuneMyMusic
+                  </a>
+                </div>
+                <div className="fl-actions">
+                  <input
+                    className="fl-input"
+                    type="url"
+                    inputMode="url"
+                    placeholder="https://www.deezer.com/playlist/…"
+                    aria-label="Enlace de la lista de Deezer"
+                    value={dz}
+                    disabled={busy}
+                    onChange={(e) => setDz(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && void linkDeezer()}
+                  />
+                  <button
+                    className="btn btn-sm btn-primary"
+                    disabled={busy || !dz.trim()}
+                    onClick={() => void linkDeezer()}
+                  >
+                    Enlazar con Deezer
+                  </button>
+                </div>
+              </>,
+            )}
+
+            {section(
+              "split",
+              `Partirla en ${service}`,
+              undefined,
+              <>
+                <ol>
+                  <li>
+                    En {service}, crea listas de menos de 100 canciones con
+                    partes de la tuya, por ejemplo «{p.name} 1», «{p.name} 2»…
+                  </li>
+                  <li>
+                    En Onda, pulsa <b>Importar lista</b> y pega el enlace de
+                    cada parte, con «Mantenerla al día» marcado.
+                  </li>
+                </ol>
+                <p className="muted small">
+                  Cada parte se mantiene al día entera, pero tendrás varias
+                  listas en vez de una.
+                </p>
+                {p.link && (
+                  <div className="fl-actions">
+                    <a
+                      className="btn btn-sm btn-outline"
+                      href={p.link.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Abrir la lista en {service}
+                    </a>
+                  </div>
+                )}
+              </>,
+            )}
+          </>
+        )}
 
         <div className="fl-status" role="status" aria-live="polite">
           {busy ? (

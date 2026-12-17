@@ -260,6 +260,10 @@ export function usePlayer(hostId: string) {
       window.removeEventListener('pagehide', save);
     };
   }, [queue, index, source]);
+  // la lista de la que se está escuchando, en su orden: para quitar el aleatorio y para volver a mezclarla al acabar
+  const base = useRef<Track[] | null>(null);
+  const shuffleRef = useRef(shuffle);
+  shuffleRef.current = shuffle;
   const s = useRef({ queue, index, current });
   s.current = { queue, index, current };
 
@@ -342,6 +346,14 @@ export function usePlayer(hostId: string) {
     }
     if (index + 1 < queue.length) return go(index + 1);
     if (repeatRef.current === 'all' && queue.length) return go(0);
+    // En aleatorio, al acabar se vuelve a mezclar la misma lista (no se pasa a canciones parecidas)
+    if (shuffleRef.current && base.current && base.current.length > 1) {
+      const ck = current ? trackKey(current) : '';
+      const q = [...queue, ...shuffled(base.current.filter((t) => trackKey(t) !== ck))];
+      setQueue(q);
+      s.current.queue = q;
+      return go(index + 1, q);
+    }
     // Fin de la cola: reproducción automática con canciones parecidas
     if (current && settingsStore.get().autoplay) {
       try {
@@ -504,6 +516,7 @@ export function usePlayer(hostId: string) {
   const controls = {
     playList: (tracks: Track[], start = 0, from = '') => {
       setSource(from);
+      base.current = tracks.length > 1 ? tracks.slice() : null;
       let q = tracks.slice();
       let i = start;
       if (shuffle) {
@@ -579,7 +592,26 @@ export function usePlayer(hostId: string) {
       playerRef.current?.setVolume(Math.min(100, v));
       sendBoost(v);
     },
-    toggleShuffle: () => setShuffle((x) => !x),
+    // Con algo sonando: al activarlo se mezcla lo que queda; al quitarlo, se vuelve al orden de la lista
+    // desde la canción que suena (sin cortarla)
+    toggleShuffle: () => {
+      const on = !shuffleRef.current;
+      setShuffle(on);
+      const { queue: q, index: i, current: cur } = s.current;
+      if (i < 0 || !cur) return;
+      if (on) {
+        const nq = [...q.slice(0, i + 1), ...shuffled(q.slice(i + 1))];
+        setQueue(nq);
+        s.current.queue = nq;
+      } else if (base.current) {
+        const k = base.current.findIndex((t) => trackKey(t) === trackKey(cur));
+        if (k >= 0) {
+          setQueue(base.current.slice());
+          setIndex(k);
+          s.current = { ...s.current, queue: base.current.slice(), index: k };
+        }
+      }
+    },
     cycleRepeat: () => setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off')),
     skip: (ms: number) => {
       const p = playerRef.current;

@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.0.4",
+    "notes": [
+      "Aleatorio arreglado: si lo activas a mitad de una lista se mezcla lo que queda, si lo quitas vuelve al orden de la lista sin cortar la canción, y al acabar se vuelve a mezclar la misma lista",
+      "«Traer la lista entera» sale siempre en las listas de Spotify y es solo copiar y pegar las canciones",
+      "Quitada la radio del menú de cada canción"
+    ]
+  },
+  {
     "version": "3.0.3",
     "notes": [
       "Lista entera de Spotify sin cuenta ni archivos: en la app de Spotify del ordenador marca las canciones (Ctrl+A), cópialas (Ctrl+C) y pégalas en «Traer la lista entera» o en «Importar lista». Onda lee cada una, te da el texto «Canción - Artista» y las añade sin repetir",
