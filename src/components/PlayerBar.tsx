@@ -10,6 +10,7 @@ import { HeartIcon, HeartOutlineIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon, Q
 import { desktop } from '../lib/device';
 import { Visualizer } from './Visualizer';
 import { Art } from './Art';
+import { pressable } from '../lib/a11y';
 
 export function Seek({ compact }: { compact?: boolean }) {
   const { state, controls } = usePlayerCtx();
@@ -121,7 +122,7 @@ export function PlayerBar({ onOpen, panelOpen, onTogglePanel }: { onOpen: () => 
   return (
     <footer className="player">
       <MiniProgress duration={state.durationMs} />
-      <div className="now" onClick={onOpen}>
+      <div className="now" {...pressable(`Abrir Reproduciendo: ${t.title}, de ${t.artist}`)} onClick={onOpen}>
         <Art t={t} eager px={144} className={state.isPlaying ? 'spin-glow' : ''} />
         <div className="now-text">
           <span className="track-name">{t.title}</span>

@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.0.1",
+    "notes": [
+      "Menú de los 3 puntos nuevo en el PC: sale junto al botón (o donde hagas clic derecho), con iconos y teclas: F favoritos, L lista, S siguiente, C cola, R radio, A artista, D álbum, Y YouTube Music, E compartir, Supr quitar",
+      "Añadir a una lista desde el menú: busca entre tus listas y marca en cuáles ya está la canción",
+      "Listas enlazadas con Spotify: ya no se pierden las canciones a partir de la 100, y el botón «Traer la lista entera» explica paso a paso 4 maneras de tenerla toda (con un archivo de Exportify, pasándola a Deezer, partiéndola o con la conexión oficial), con botones a cada página",
+      "Mejor con teclado: las canciones, tarjetas y el reproductor se pueden usar con Tab, Intro y las flechas; la tecla de menú abre las opciones, y Escape cierra cualquier ventana",
+      "Con el panel de la derecha abierto en una ventana estrecha, el título de las listas y álbumes ya no se parte letra a letra"
+    ]
+  },
+  {
     "version": "3.0.0",
     "notes": [
       "Onda para PC, rehecha en Rust: el instalador pasa de 120 MB a 2 MB y gasta bastante menos memoria (en la bandeja, unos 14 MB)",

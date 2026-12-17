@@ -1,7 +1,7 @@
 // Listas enlazadas: listas importadas de Spotify, Deezer o YouTube que se mantienen al día solas.
 // Cuando la original cambia, aquí entran las canciones nuevas y se van las que se quitaron allí.
 // Lo que quitas aquí no vuelve, y lo que añades tú aquí se queda (al final de la lista).
-import { detectSource, expandLink, importFrom, remoteList, srcKey } from "./importer";
+import { detectSource, expandLink, importFile, importFrom, remoteList, srcKey } from "./importer";
 import { createStore, playlistsStore } from "./store";
 import { trackKey, type LinkSource, type Playlist, type Track } from "./types";
 import { appHidden } from "./visibility";
@@ -52,6 +52,14 @@ export async function refreshPlaylist(id: string): Promise<void> {
         !known.has(t.src!) &&
         !p.tracks.some((x) => !x.src && trackKey(x) === trackKey(t)),
     ).length;
+    // Si la original viene cortada (Spotify solo enseña 100), las que no se ven no se han quitado:
+    // se quedan donde estaban, detrás de las que sí se ven.
+    if (r.partial)
+      for (const t of p.tracks)
+        if (t.src && !seen.has(t.src) && !hidden.has(t.src)) {
+          seen.add(t.src);
+          fresh.push(t);
+        }
     const removed = [...known.keys()].filter(
       (k) => !seen.has(k) && !hidden.has(k),
     ).length;
@@ -70,6 +78,7 @@ export async function refreshPlaylist(id: string): Promise<void> {
           link: {
             ...x.link,
             syncedAt: now,
+            partial: r.partial || undefined,
             last: added || removed ? { added, removed, at: now } : x.link.last,
           },
         };
@@ -137,6 +146,58 @@ export async function linkPlaylist(id: string, url: string) {
     ),
   );
   await refreshPlaylist(id);
+}
+
+/**
+ * Rellena una lista enlazada con Spotify o Apple Music con un archivo de la lista entera (de
+ * Exportify, por ejemplo), para tener también las canciones que su página pública no enseña.
+ * Lo que ya estaba no se vuelve a buscar ni se repite; lo que quitaste aquí no vuelve; las que
+ * añadiste tú se quedan al final. Las del archivo quedan unidas a la original, así que nunca se
+ * borran por no salir entre las 100 que se ven.
+ */
+export async function fillFromFile(
+  id: string,
+  file: File,
+  onProgress: (done: number, total: number) => void,
+): Promise<{ added: number; total: number }> {
+  const p = playlistsStore.get().find((x) => x.id === id);
+  if (!p?.link) throw new Error("Esta lista ya no está enlazada.");
+  if (p.link.source !== "spotify" && p.link.source !== "apple")
+    throw new Error("Esto es para listas enlazadas con Spotify o Apple Music.");
+  // lo que ya tienes, por título y artista: no se vuelve a buscar
+  const known = new Map<string, Track>();
+  for (const t of p.tracks) known.set(t.src ?? srcKey(t.title, t.artist), t);
+  const r = await importFile(file, onProgress, known);
+  const now = Date.now();
+  const have = new Set(p.tracks.map(trackKey));
+  let added = 0;
+  playlistsStore.set((ps) =>
+    ps.map((x) => {
+      if (x.id !== id || !x.link) return x;
+      const hidden = new Set(x.link.hidden ?? []);
+      const seen = new Set<string>();
+      const used = new Set<string>();
+      const fromFile: Track[] = [];
+      for (const t of r.tracks) {
+        const k = t.src!;
+        if (hidden.has(k) || seen.has(k)) continue;
+        seen.add(k);
+        const tk = trackKey(t);
+        if (used.has(tk)) continue;
+        used.add(tk);
+        if (!have.has(tk)) added++;
+        fromFile.push({ ...t, src: k, addedAt: t.addedAt ?? now });
+      }
+      // las que solo están aquí: añadidas por ti, o de la original pero que no salen en el archivo
+      const rest = x.tracks.filter((t) => !used.has(trackKey(t)) && !(t.src && seen.has(t.src)));
+      return {
+        ...x,
+        tracks: [...fromFile, ...rest],
+        link: { ...x.link, last: added ? { added, removed: 0, at: now } : x.link.last },
+      };
+    }),
+  );
+  return { added, total: r.tracks.length };
 }
 
 const due = (p: Playlist, every = EVERY[p.link!.source]) =>

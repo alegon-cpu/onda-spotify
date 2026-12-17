@@ -81,6 +81,7 @@ import { findByUsername, newFollowersCount, shareNowPlaying, useAccount, useFoll
 import { Avatar } from './components/Account';
 import { Art } from './components/Art';
 import { knownArt, setArtSaver } from './lib/artwork';
+import { closeSheetsOnEscape, pressable } from './lib/a11y';
 
 const TABS: { id: Tab; label: string; icon: typeof SearchIcon; active?: typeof SearchIcon }[] = [
   { id: 'home', label: 'Inicio', icon: HomeIcon, active: HomeFillIcon },
@@ -114,6 +115,7 @@ export default function App() {
 
   // Lo que suena se comparte con tus amigos (si tienes cuenta y lo permites)
   const sharing = account.status === 'in' && account.profile?.share !== false;
+  useEffect(closeSheetsOnEscape, []);
   useEffect(() => {
     if (!sharing) return;
     shareNowPlaying(here && player.state.isPlaying ? { title: here.title, artist: here.artist, cover: here.cover || here.thumb || '' } : null);
@@ -330,7 +332,7 @@ export default function App() {
           )}
           {/* Barra lateral (ordenador) */}
           <aside className="sidebar">
-            <div className="brand" onClick={() => go({ name: 'home' })}>
+            <div className="brand" {...pressable('Onda: ir a Inicio')} onClick={() => go({ name: 'home' })}>
               <img src="/icon.svg" alt="" width={30} height={30} />
               <strong>Onda</strong>
             </div>

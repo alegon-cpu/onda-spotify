@@ -1226,3 +1226,57 @@ body { background: var(--bg); }
 :root.desktop-app .titlebar:has(.win-buttons) .titlebar-now { margin-right: 16px; }
 .mini-drag:has(.win-buttons) { padding-right: 0; }
 .mini-drag:has(.win-buttons) .mini-title { flex: 1; min-width: 0; }
+
+/* Menú de una canción: flotante en escritorio, hoja en el móvil */
+.ctx-backdrop { position: fixed; inset: 0; z-index: 69; }
+.ctx-menu { position: fixed; z-index: 70; width: 290px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; display: flex; flex-direction: column; gap: 1px; background: rgb(32 29 56 / .97); border: 1px solid rgb(var(--fg) / .1); border-radius: 10px; box-shadow: 0 18px 50px rgb(0 0 0 / .55); animation: ctx-in .12s var(--ease); transform-origin: top left; }
+@keyframes ctx-in { from { opacity: 0; transform: scale(.97); } }
+.ctx-menu .sheet-track { padding: 6px 8px 8px; margin-bottom: 2px; gap: 10px; }
+.ctx-menu .sheet-track img { width: 36px; height: 36px; border-radius: 4px; }
+.ctx-menu .row-title, .ctx-menu .row-artist, .track-sheet .row-title, .track-sheet .row-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx-menu .sheet-track .row-text, .track-sheet .sheet-track .row-text { min-width: 0; }
+.ctx-menu .menu-item { padding: 8px 10px; font-size: 14px; border-radius: 6px; gap: 12px; }
+.menu-item:focus-visible { outline: none; background: rgb(var(--fg) / .1); box-shadow: inset 0 0 0 2px var(--accent, #a78bfa); }
+.ctx-menu .menu-item:focus { outline: none; background: rgb(var(--fg) / .1); }
+.mi-icon { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--muted, rgb(var(--fg) / .65)); }
+.menu-item.danger .mi-icon { color: inherit; }
+.mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mi-kbd { font: inherit; font-size: 11px; color: rgb(var(--fg) / .45); min-width: 18px; text-align: center; padding: 1px 5px; border: 1px solid rgb(var(--fg) / .14); border-radius: 4px; }
+.mi-lists .mi-kbd { border: 0; }
+.menu-item > svg:last-child { color: rgb(var(--fg) / .5); }
+.mi-back { font-weight: 600; }
+.mi-filter { margin: 2px 6px 4px; padding: 7px 10px; border-radius: 6px; border: 1px solid rgb(var(--fg) / .14); background: rgb(var(--fg) / .06); color: var(--text); font: inherit; font-size: 14px; }
+.mi-lists { display: flex; flex-direction: column; gap: 1px; max-height: 320px; overflow-y: auto; }
+.mi-empty { margin: 6px 10px; }
+.track-sheet .mi-kbd { display: none; }
+.track-sheet .mi-lists { max-height: none; }
+.row:focus-visible { outline: 2px solid var(--accent, #a78bfa); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .ctx-menu { animation: none; } }
+:root.lite .ctx-menu { background: rgb(32 29 56); }
+.card:focus-visible, .now:focus-visible, .best-card:focus-visible, .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 10px; }
+
+/* Traer la lista entera (Spotify solo enseña 100) */
+.sheet.full-list { width: min(600px, 100%); gap: 10px; }
+.full-list h3 { font-size: 22px; }
+.fl-way { border: 1px solid rgb(var(--fg) / .1); border-radius: 12px; overflow: hidden; }
+.fl-way.open { border-color: rgb(var(--fg) / .22); background: rgb(var(--fg) / .03); }
+.fl-head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; font-weight: 600; font-size: 15px; color: var(--text); }
+.fl-head:hover { background: rgb(var(--fg) / .05); }
+.fl-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fl-tag { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--muted); border: 1px solid rgb(var(--fg) / .15); padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.fl-body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+.fl-body ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45; }
+.fl-body p { margin: 0; }
+.fl-body code { font-size: 12px; background: rgb(var(--fg) / .08); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+.fl-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fl-actions .btn { margin-top: 0; }
+.fl-input { flex: 1; min-width: 200px; padding: 8px 12px; border-radius: 8px; border: 1px solid rgb(var(--fg) / .15); background: rgb(var(--fg) / .06); color: var(--text); font: inherit; font-size: 14px; }
+.fl-status { min-height: 20px; }
+/* Cabecera de lista/álbum: el título se mide con el hueco real (con el panel de la derecha abierto
+   el centro es estrecho) y, si no cabe al lado de la portada, baja debajo en vez de partirse letra a letra */
+@media (min-width: 600px) {
+  .hero-inner { flex-wrap: wrap; container-type: inline-size; }
+  .hero-text { flex: 1 1 260px; }
+  .hero-text h1 { font-size: clamp(28px, 7.5cqi, 72px); }
+  .hero-text h1.long { font-size: clamp(24px, 5cqi, 48px); }
+}

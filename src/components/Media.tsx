@@ -10,6 +10,7 @@ import { buildMix } from '../lib/recs';
 import { PauseIcon, PlayIcon } from './Icons';
 import { Eq } from './Visualizer';
 import { Art } from './Art';
+import { pressable } from '../lib/a11y';
 
 export function Shelf({ title, subtitle, children, action }: { title: string; subtitle?: string; children: ReactNode; action?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -61,7 +62,7 @@ export function TrackCard({ t, list, index, source = '' }: { t: Track; list: Tra
   const { go } = useRouter();
   const isCur = !!state.current && trackKey(state.current) === trackKey(t);
   return (
-    <div className="card" onClick={() => (isCur ? controls.togglePlay() : controls.playList(list, index, source))}>
+    <div className="card" {...pressable(`${t.title}, de ${t.artist}`)} onClick={() => (isCur ? controls.togglePlay() : controls.playList(list, index, source))}>
       <div className="card-art">
         <Art t={t} px={320} />
         <PlayFab playing={isCur && state.isPlaying} onClick={() => (isCur ? controls.togglePlay() : controls.playList(list, index, source))} />
@@ -85,7 +86,7 @@ export function TrackCard({ t, list, index, source = '' }: { t: Track; list: Tra
 export function ArtistCard({ a }: { a: DzArtist }) {
   const { go } = useRouter();
   return (
-    <div className="card artist" onClick={() => go({ name: 'artist', id: a.id })}>
+    <div className="card artist" {...pressable(a.name)} onClick={() => go({ name: 'artist', id: a.id })}>
       <div className="card-art round">
         <img src={sizedArt(a.picture_big || a.picture_medium, 320)} alt="" loading="lazy" decoding="async" />
       </div>
@@ -99,7 +100,7 @@ export function AlbumCard({ a }: { a: DzAlbum }) {
   const { go } = useRouter();
   const year = a.release_date?.slice(0, 4);
   return (
-    <div className="card" onClick={() => go({ name: 'album', id: a.id })}>
+    <div className="card" {...pressable(a.title)} onClick={() => go({ name: 'album', id: a.id })}>
       <div className="card-art">
         <img src={sizedArt(a.cover_big || a.cover_medium, 320)} alt="" loading="lazy" decoding="async" />
       </div>
@@ -125,7 +126,7 @@ export function MixCard({ mix }: { mix: Mix }) {
   const { go } = useRouter();
   const { controls } = usePlayerCtx();
   return (
-    <div className="card" onClick={() => go({ name: 'mix', key: mix.key, title: mix.title })}>
+    <div className="card" {...pressable(mix.title)} onClick={() => go({ name: 'mix', key: mix.key, title: mix.title })}>
       <div className="card-art">
         <MixCover mix={mix} />
         <PlayFab onClick={async () => controls.playList(await buildMix(mix.key), 0, mix.title)} />

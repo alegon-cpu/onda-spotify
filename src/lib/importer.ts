@@ -17,6 +17,8 @@ export interface Imported {
   link?: LinkSource;
   /** enlace completo de la lista (si se pegó uno corto de compartir) */
   url?: string;
+  /** la original tiene más canciones de las que se han podido leer (Spotify sin su API: 100) */
+  partial?: boolean;
 }
 
 export function detectSource(input: string): Source | null {
@@ -90,7 +92,8 @@ async function matchAll(
       const key = srcKey(items[i].title, items[i].artist);
       const had = known?.get(key);
       if (had) {
-        out[i] = had;
+        // ya la tenías: se usa tal cual, unida a la original (clave de título y artista)
+        out[i] = had.src === key ? had : { ...had, src: key };
         onProgress(++done, items.length);
         continue;
       }
@@ -134,7 +137,7 @@ export async function importFrom(input: string, onProgress: (done: number, total
       const src = detectSource(s) as 'spotify' | 'apple';
       const data = await remoteList(src, s);
       const { tracks, unmatched } = await matchAll(data.tracks, onProgress, known);
-      return { name: data.name, tracks, unmatched, link: src };
+      return { name: data.name, tracks, unmatched, link: src, partial: !!data.partial };
     }
     case 'youtube': {
       const { name, tracks } = await youtubePlaylist(playlistIdFromUrl(s)!, (n) => onProgress(n, 0));
@@ -180,7 +183,7 @@ export async function expandLink(url: string): Promise<string> {
 
 const SERVICE = { spotify: 'Spotify', apple: 'Apple Music' } as const;
 /** Canciones de una lista de Spotify o Apple Music (las lee una función del servidor). */
-export async function remoteList(src: 'spotify' | 'apple', url: string): Promise<{ name: string; tracks: Item[] }> {
+export async function remoteList(src: 'spotify' | 'apple', url: string): Promise<{ name: string; tracks: Item[]; partial?: boolean }> {
   const r = await fetch(`/api/${src}?url=${encodeURIComponent(url.trim())}`);
   const data = await r.json().catch(() => ({ error: `No se pudo conectar con ${SERVICE[src]}.` }));
   if (!r.ok || data.error) throw new Error(data.error ?? `No se pudo leer la lista de ${SERVICE[src]}.`);
@@ -189,7 +192,7 @@ export async function remoteList(src: 'spotify' | 'apple', url: string): Promise
 }
 
 /** Importa un archivo: CSV, TXT, M3U/M3U8, XSPF o XML de iTunes. */
-export async function importFile(file: File, onProgress: (done: number, total: number) => void): Promise<Imported> {
+export async function importFile(file: File, onProgress: (done: number, total: number) => void, known?: Map<string, Track>): Promise<Imported> {
   if (file.size > 20_000_000) throw new Error('Ese archivo es demasiado grande.');
   const text = await file.text();
   const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? '';
@@ -205,6 +208,6 @@ export async function importFile(file: File, onProgress: (done: number, total: n
   else items = parseText(text);
   if (!items.length) throw new Error('No he encontrado canciones en ese archivo.');
   if (items.length > 5000) throw new Error('Ese archivo tiene más de 5000 canciones: divídelo en listas más pequeñas.');
-  const { tracks, unmatched } = await matchAll(items, onProgress);
+  const { tracks, unmatched } = await matchAll(items, onProgress, known);
   return { name, tracks, unmatched };
 }

@@ -31,3 +31,11 @@ export const ImportIcon = P('M11 3h2v9.6l3.3-3.3 1.4 1.4L12 16.4l-5.7-5.7 1.4-1.
 export const FriendsIcon = P('M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm7.5 1a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM9 13c3.9 0 7 1.8 7 4.5V20H2v-2.5C2 14.8 5.1 13 9 13Zm0 2c-2.9 0-5 1.2-5 2.5v.5h10v-.5C14 16.2 11.9 15 9 15Zm8.3-1.4c2.7.3 4.7 1.7 4.7 3.6V20h-4v-2.5c0-1.5-.3-2.7-.7-3.9Z');
 /** Mini reproductor: ventana pequeña encima de todo */
 export const MiniPlayerIcon = P('M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm1 2v10h16V7H4Zm8 4h7v5h-7v-5Z');
+/** Menú de canción */
+export const PlayNextIcon = P('M3 5h12v2H3zM3 9h12v2H3zM3 13h7v2H3zM17 10v4.2l-2.6-2.6-1.4 1.4 5 5 5-5-1.4-1.4-2.6 2.6V10z');
+export const ArtistIcon = P('M12 3a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm0 8c4.4 0 8 2.2 8 5v3H4v-3c0-2.8 3.6-5 8-5Zm0 2c-3.4 0-6 1.6-6 3v1h12v-1c0-1.4-2.6-3-6-3Z');
+export const AlbumIcon = P('M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm0 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z');
+export const ExternalIcon = P('M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3ZM5 5h6v2H6v11h11v-5h2v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z');
+export const RemoveIcon = P('M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4z');
+export const ChevronRightIcon = P('M8.6 4.6 10 3.2l8.8 8.8-8.8 8.8-1.4-1.4L16 12 8.6 4.6Z');
+export const HeartBrokenIcon = P('M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c1.7 0 3.1.8 4 1.9l-1.2 4.1 3 1.5-1.5 4 3.5-5-3-1.5 1.1-3.2c.8-1.1 2.1-1.8 3.7-1.8 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21Z');

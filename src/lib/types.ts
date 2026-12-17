@@ -32,6 +32,8 @@ export interface PlaylistLink {
   hidden?: string[];
   /** qué cambió la última vez */
   last?: { added: number; removed: number; at: number };
+  /** la original tiene más canciones de las que se pueden leer (Spotify: solo enseña 100) */
+  partial?: boolean;
 }
 
 /** Lista en la nube de Onda (lists/{id}): una tuya pública, o una de otra persona que has guardado. */

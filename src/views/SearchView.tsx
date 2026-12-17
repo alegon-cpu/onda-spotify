@@ -11,6 +11,7 @@ import { useRouter } from '../hooks/useRouter';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { SearchIcon } from '../components/Icons';
 import { hueOf } from '../lib/recs';
+import { pressable } from '../lib/a11y';
 
 interface Genre { id: number; name: string; picture_medium: string }
 const RECENT_KEY = 'onda.recentSearches';
@@ -212,7 +213,7 @@ export function SearchView() {
             {best && (
               <section className="block best">
                 <h2>Mejor resultado</h2>
-                <div className="best-card" onClick={() => (remember(query), go({ name: 'artist', id: best.id }))}>
+                <div className="best-card" {...pressable(best.name)} onClick={() => (remember(query), go({ name: 'artist', id: best.id }))}>
                   <img src={best.picture_big} alt="" className="round" />
                   <h3>{best.name}</h3>
                   <span className="pill">Artista</span>

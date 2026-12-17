@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { askText } from './AskText';
 import { favoritesStore, library, playlistsStore, useStore } from '../lib/store';
 import { canEdit } from '../lib/publicLists';
@@ -6,7 +7,23 @@ import { trackKey, type Track } from '../lib/types';
 import { fmtTime } from '../lib/format';
 import { useRouter } from '../hooks/useRouter';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
-import { HeartIcon, HeartOutlineIcon, MoreIcon } from './Icons';
+import {
+  AlbumIcon,
+  ArtistIcon,
+  BackIcon,
+  ChevronRightIcon,
+  ExternalIcon,
+  HeartBrokenIcon,
+  HeartIcon,
+  HeartOutlineIcon,
+  MoreIcon,
+  PlayNextIcon,
+  PlusIcon,
+  QueueIcon,
+  RadioIcon,
+  RemoveIcon,
+  ShareIcon,
+} from './Icons';
 import { Eq } from './Visualizer';
 import { Art } from './Art';
 import { coolTrack, warmTrack } from '../lib/youtube';
@@ -30,7 +47,7 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
   const { state, controls } = usePlayerCtx();
   const favs = useStore(favoritesStore);
   const { go } = useRouter();
-  const [menu, setMenu] = useState<{ t: Track; i: number } | null>(null);
+  const [menu, setMenu] = useState<{ t: Track; i: number; at?: { x: number; y: number } } | null>(null);
   const curKey = state.current ? trackKey(state.current) : '';
   const favKeys = new Set(favs.map(trackKey));
   // Listas largas: se pintan por tandas según bajas, no las 1000 canciones de golpe
@@ -58,10 +75,28 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
             <li
               key={`${k}-${i}`}
               className={`row ${isCur ? 'active' : ''}`}
+              tabIndex={0}
+              aria-current={isCur ? 'true' : undefined}
+              aria-label={`${t.title}, de ${t.artist}`}
               onClick={() => (isCur ? controls.togglePlay() : onPlay ? onPlay(i) : controls.playList(tracks, i, source))}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.currentTarget.click();
+                } else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+                  e.preventDefault();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenu({ t, i, at: { x: r.left + 48, y: r.bottom } });
+                } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  const next = (e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling) as HTMLElement | null;
+                  if (next?.classList.contains('row')) next.focus();
+                }
+              }}
               onContextMenu={(e) => {
                 e.preventDefault();
-                setMenu({ t, i });
+                setMenu({ t, i, at: { x: e.clientX, y: e.clientY } });
               }}
               onPointerEnter={(e) => e.pointerType === 'mouse' && warmTrack(t)}
               onPointerLeave={coolTrack}
@@ -108,9 +143,11 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
                 className="icon-btn sm"
                 onClick={(e) => {
                   e.stopPropagation();
-                  setMenu({ t, i });
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenu({ t, i, at: { x: r.right, y: r.bottom + 4 } });
                 }}
-                aria-label="Más opciones"
+                aria-label={`Más opciones de «${t.title}»`}
+                aria-haspopup="menu"
               >
                 <MoreIcon size={18} />
               </button>
@@ -122,6 +159,7 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
       {menu && (
         <TrackMenu
           t={menu.t}
+          at={menu.at}
           onClose={() => setMenu(null)}
           onRemove={onRemove ? () => onRemove(menu.t, menu.i) : undefined}
           removeLabel={removeLabel}
@@ -131,100 +169,288 @@ export function TrackRows({ tracks, onPlay, numbered, showAlbum = true, hideArt,
   );
 }
 
-export function TrackMenu({ t, onClose, onRemove, removeLabel = 'Quitar de esta lista' }: { t: Track; onClose: () => void; onRemove?: () => void; removeLabel?: string }) {
+type MenuItem = {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  /** tecla de atajo (se ve en el menú de escritorio) */
+  kbd: string;
+  run: () => void;
+  /** abre otro paso del menú en vez de cerrarlo */
+  sub?: boolean;
+  danger?: boolean;
+};
+
+/** Escritorio con ratón: menú flotante junto al clic. Móvil: hoja que sube desde abajo. */
+const asPopover = () => typeof matchMedia !== 'undefined' && matchMedia('(min-width: 700px) and (pointer: fine)').matches;
+
+export function TrackMenu({
+  t,
+  onClose,
+  onRemove,
+  removeLabel = 'Quitar de esta lista',
+  at,
+}: {
+  t: Track;
+  onClose: () => void;
+  onRemove?: () => void;
+  removeLabel?: string;
+  /** dónde abrirlo (clic derecho o el botón de los 3 puntos) */
+  at?: { x: number; y: number };
+}) {
   const { controls } = usePlayerCtx();
   const playlists = useStore(playlistsStore);
   const favs = useStore(favoritesStore);
   const { go } = useRouter();
   const [picking, setPicking] = useState(false);
+  const [filter, setFilter] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [popover] = useState(asPopover);
   const fav = favs.some((f) => trackKey(f) === trackKey(t));
-  const act = (fn: () => void) => () => {
-    fn();
-    onClose();
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  // al cerrar, el foco vuelve a donde estaba (el botón de los 3 puntos o la fila)
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    return () => back?.focus?.({ preventScroll: true });
+  }, []);
+
+  const items: MenuItem[] = [
+    { id: 'fav', label: fav ? 'Quitar de favoritos' : 'Añadir a favoritos', icon: fav ? <HeartBrokenIcon size={18} /> : <HeartOutlineIcon size={18} />, kbd: 'F', run: () => library.toggleFav(t) },
+    { id: 'list', label: 'Añadir a una lista', icon: <PlusIcon size={18} />, kbd: 'L', run: () => setPicking(true), sub: true },
+    { id: 'next', label: 'Reproducir a continuación', icon: <PlayNextIcon size={18} />, kbd: 'S', run: () => controls.addToQueue(t) },
+    { id: 'queue', label: 'Añadir a la cola', icon: <QueueIcon size={18} />, kbd: 'C', run: () => controls.appendToQueue(t) },
+    { id: 'radio', label: 'Iniciar radio de esta canción', icon: <RadioIcon size={18} />, kbd: 'R', run: () => void controls.startRadio(t) },
+    ...(t.artistId ? [{ id: 'artist', label: 'Ir al artista', icon: <ArtistIcon size={18} />, kbd: 'A', run: () => go({ name: 'artist', id: t.artistId! }) }] : []),
+    ...(t.albumId ? [{ id: 'album', label: 'Ir al álbum', icon: <AlbumIcon size={18} />, kbd: 'D', run: () => go({ name: 'album', id: t.albumId! }) }] : []),
+    {
+      id: 'yt',
+      label: 'Abrir en YouTube Music',
+      icon: <ExternalIcon size={18} />,
+      kbd: 'Y',
+      run: () =>
+        void window.open(
+          t.id ? `https://music.youtube.com/watch?v=${t.id}` : `https://music.youtube.com/search?q=${encodeURIComponent(`${t.artist} ${t.title}`)}`,
+          '_blank',
+          'noopener',
+        ),
+    },
+    // enlace de Onda: quien lo abra la escucha en Onda (y la descubre)
+    { id: 'share', label: 'Compartir', icon: <ShareIcon size={18} />, kbd: 'E', run: () => void shareLink(`Escucha «${t.title}» de ${t.artist} en Onda`, songLink(t)) },
+    ...(onRemove ? [{ id: 'remove', label: removeLabel, icon: <RemoveIcon size={18} />, kbd: 'Supr', run: onRemove, danger: true }] : []),
+  ];
+  const run = (it: MenuItem) => {
+    it.run();
+    if (!it.sub) onClose();
   };
 
-  return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Opciones de la canción">
-        <div className="sheet-track">
-          <Art t={t} eager />
-          <div className="row-text">
-            <span className="row-title">{t.title}</span>
-            <span className="row-artist">{t.artist}</span>
-          </div>
+  const editable = playlists.filter(canEdit);
+  const q = filter.trim().toLowerCase();
+  const shownLists = q ? editable.filter((p) => p.name.toLowerCase().includes(q)) : editable;
+  const newList = () => {
+    onClose();
+    void askText({ title: 'Nueva lista', value: `Mi lista ${playlists.length + 1}`, ok: 'Crear' }).then((name) => name && library.createPlaylist(name, t));
+  };
+
+  // colocarlo junto al clic sin que se salga de la ventana
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!popover || !el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const x = at?.x ?? (vw - w) / 2;
+    const y = at?.y ?? (vh - h) / 2;
+    setPos({
+      left: Math.max(8, Math.min(x + w > vw - 8 ? x - w : x, vw - w - 8)),
+      top: Math.max(8, Math.min(y + h > vh - 8 ? y - h : y, vh - h - 8)),
+    });
+  }, [popover, at, picking, shownLists.length]);
+
+  // el foco entra en el menú (primera opción, o el buscador de listas), ya colocado y visible
+  const placed = !popover || !!pos;
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !placed) return;
+    const first = el.querySelector<HTMLElement>(picking ? 'input, .menu-item' : '.menu-item');
+    first?.focus({ preventScroll: true });
+  }, [picking, placed]);
+
+  // cerrar si cambia el tamaño de la ventana o mueves la rueda fuera del menú
+  // (no con cualquier scroll: la cola se mueve sola al cambiar de canción)
+  useEffect(() => {
+    if (!popover) return;
+    const shut = (e: Event) => {
+      if (e.type === 'wheel' && box.current?.contains(e.target as Node)) return;
+      close.current();
+    };
+    window.addEventListener('resize', shut);
+    window.addEventListener('wheel', shut, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('resize', shut);
+      window.removeEventListener('wheel', shut, { capture: true });
+    };
+  }, [popover]);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const el = box.current;
+    if (!el) return;
+    const all = [...el.querySelectorAll<HTMLElement>('.menu-item:not(:disabled)')];
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    const typing = (e.target as HTMLElement).tagName === 'INPUT';
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (picking) setPicking(false);
+      else onClose();
+    } else if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) {
+      e.preventDefault();
+      all[(i + 1) % all.length]?.focus();
+    } else if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) {
+      e.preventDefault();
+      all[(i - 1 + all.length) % all.length]?.focus();
+    } else if (e.key === 'Home' && !typing) {
+      e.preventDefault();
+      all[0]?.focus();
+    } else if (e.key === 'End' && !typing) {
+      e.preventDefault();
+      all[all.length - 1]?.focus();
+    } else if (!picking && e.key === 'ArrowRight' && document.activeElement?.getAttribute('data-id') === 'list') {
+      e.preventDefault();
+      setPicking(true);
+    } else if (picking && (e.key === 'ArrowLeft' || (e.key === 'Backspace' && !filter)) && !(typing && filter)) {
+      e.preventDefault();
+      setPicking(false);
+    } else if (!picking && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const k = e.key === 'Delete' ? 'Supr' : e.key.toUpperCase();
+      const it = items.find((x) => x.kbd === k);
+      if (it) {
+        e.preventDefault();
+        run(it);
+      }
+    }
+  };
+
+  const body = (
+    <>
+      <div className="sheet-track">
+        <Art t={t} eager />
+        <div className="row-text">
+          <span className="row-title">{t.title}</span>
+          <span className="row-artist">{t.artist}</span>
         </div>
-        {!picking ? (
-          <>
-            <button className="menu-item" onClick={act(() => library.toggleFav(t))}>
-              {fav ? '💔 Quitar de favoritos' : '♥ Añadir a favoritos'}
-            </button>
-            <button className="menu-item" onClick={() => setPicking(true)}>
-              ＋ Añadir a una lista…
-            </button>
-            <button className="menu-item" onClick={act(() => controls.addToQueue(t))}>
-              ⤴ Reproducir a continuación
-            </button>
-            <button className="menu-item" onClick={act(() => controls.appendToQueue(t))}>
-              ☰ Añadir a la cola
-            </button>
-            <button className="menu-item" onClick={act(() => void controls.startRadio(t))}>
-              📻 Iniciar radio de esta canción
-            </button>
-            {t.artistId && (
-              <button className="menu-item" onClick={act(() => go({ name: 'artist', id: t.artistId! }))}>
-                👤 Ir al artista
-              </button>
-            )}
-            {t.albumId && (
-              <button className="menu-item" onClick={act(() => go({ name: 'album', id: t.albumId! }))}>
-                💿 Ir al álbum
-              </button>
-            )}
-            <a
-              className="menu-item"
-              href={t.id ? `https://music.youtube.com/watch?v=${t.id}` : `https://music.youtube.com/search?q=${encodeURIComponent(`${t.artist} ${t.title}`)}`}
-              target="_blank"
-              rel="noreferrer"
-              onClick={onClose}
-            >
-              ↗ Abrir en YouTube Music
-            </a>
-            <button
-              className="menu-item"
-              onClick={act(() => {
-                // enlace de Onda: quien lo abra la escucha en Onda (y la descubre)
-                void shareLink(`Escucha «${t.title}» de ${t.artist} en Onda`, songLink(t));
-              })}
-            >
-              ⇪ Compartir
-            </button>
-            {onRemove && (
-              <button className="menu-item danger" onClick={act(onRemove)}>
-                ✕ {removeLabel}
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            <button
-              className="menu-item"
-              onClick={act(() => {
-                void askText({ title: 'Nueva lista', value: `Mi lista ${playlists.length + 1}`, ok: 'Crear' }).then((name) => name && library.createPlaylist(name, t));
-              })}
-            >
-              ＋ Nueva lista…
-            </button>
-            {playlists.filter(canEdit).map((p) => (
-              <button key={p.id} className="menu-item" onClick={act(() => library.addToPlaylist(p.id, t))}>
-                {p.name} <span className="muted small">· {p.tracks.length}</span>
-              </button>
-            ))}
-          </>
-        )}
-        <button className="btn btn-ghost" onClick={onClose}>
-          Cerrar
-        </button>
       </div>
-    </div>
+      {!picking ? (
+        items.map((it) => (
+          <button
+            key={it.id}
+            data-id={it.id}
+            role="menuitem"
+            aria-haspopup={it.sub ? 'menu' : undefined}
+            aria-keyshortcuts={it.kbd === 'Supr' ? 'Delete' : it.kbd}
+            className={`menu-item ${it.danger ? 'danger' : ''}`}
+            onClick={() => run(it)}
+          >
+            <span className="mi-icon">{it.icon}</span>
+            <span className="mi-label">{it.label}</span>
+            {it.sub ? <ChevronRightIcon size={16} /> : <kbd className="mi-kbd">{it.kbd}</kbd>}
+          </button>
+        ))
+      ) : (
+        <>
+          <button className="menu-item mi-back" role="menuitem" onClick={() => setPicking(false)}>
+            <span className="mi-icon">
+              <BackIcon size={18} />
+            </span>
+            <span className="mi-label">Añadir a una lista</span>
+          </button>
+          {editable.length > 6 && (
+            <input
+              className="mi-filter"
+              type="search"
+              placeholder="Buscar una lista"
+              aria-label="Buscar una lista"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && shownLists.length) {
+                  e.preventDefault();
+                  library.addToPlaylist(shownLists[0].id, t);
+                  onClose();
+                }
+              }}
+            />
+          )}
+          <button className="menu-item" role="menuitem" onClick={newList}>
+            <span className="mi-icon">
+              <PlusIcon size={18} />
+            </span>
+            <span className="mi-label">Nueva lista…</span>
+          </button>
+          <div className="mi-lists">
+            {shownLists.map((p) => {
+              const has = p.tracks.some((x) => trackKey(x) === trackKey(t));
+              return (
+                <button
+                  key={p.id}
+                  role="menuitem"
+                  className="menu-item"
+                  onClick={() => {
+                    library.addToPlaylist(p.id, t);
+                    onClose();
+                  }}
+                >
+                  <span className="mi-icon" aria-hidden="true">
+                    {has ? '✓' : ''}
+                  </span>
+                  <span className="mi-label">{p.name}</span>
+                  <span className="mi-kbd">{p.tracks.length}</span>
+                </button>
+              );
+            })}
+            {!shownLists.length && <p className="muted small mi-empty">{q ? 'Ninguna lista se llama así.' : 'Aún no tienes listas.'}</p>}
+          </div>
+        </>
+      )}
+    </>
+  );
+
+  return createPortal(
+    popover ? (
+      <>
+        <div
+          className="ctx-backdrop"
+          onClick={onClose}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onClose();
+          }}
+        />
+        <div
+          ref={box}
+          className="ctx-menu"
+          role="menu"
+          aria-label={`Opciones de «${t.title}»`}
+          onKeyDown={onKey}
+          onContextMenu={(e) => e.preventDefault()}
+          style={pos ? { left: pos.left, top: pos.top } : { visibility: 'hidden', left: 0, top: 0 }}
+        >
+          {body}
+        </div>
+      </>
+    ) : (
+      <div className="sheet-backdrop" onClick={onClose}>
+        <div ref={box} className="sheet track-sheet" onClick={(e) => e.stopPropagation()} onKeyDown={onKey} role="menu" aria-label={`Opciones de «${t.title}»`}>
+          {body}
+          <button className="btn btn-ghost" onClick={onClose}>
+            Cerrar
+          </button>
+        </div>
+      </div>
+    ),
+    document.body,
   );
 }

@@ -20,6 +20,8 @@ import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { useRouter } from '../hooks/useRouter';
 import { HeartIcon, PlayIcon, ShuffleIcon } from '../components/Icons';
 import { fmtTime } from '../lib/format';
+import { pressable } from '../lib/a11y';
+import { FullListHelp } from '../components/FullListHelp';
 
 export function Actions({ tracks, source, children }: { tracks: Track[]; source: string; children?: React.ReactNode }) {
   const { controls } = usePlayerCtx();
@@ -585,6 +587,7 @@ function LinkBar({ p }: { p: Playlist }) {
   const st = useStore(linkState)[p.id] ?? {};
   const link = p.link!;
   const [, tick] = useState(0);
+  const [help, setHelp] = useState(false);
   useEffect(() => {
     const iv = window.setInterval(() => !appHidden() && tick((n) => n + 1), 30_000);
     return () => window.clearInterval(iv);
@@ -604,10 +607,25 @@ function LinkBar({ p }: { p: Playlist }) {
           <>
             Se actualiza sola con la original · comprobada {ago(link.syncedAt)}
             {changes && <> · {changes} ({ago(last!.at)})</>}
+            {link.partial && (
+              <>
+                <br />
+                {sourceName[link.source]} solo deja ver sus primeras 100 canciones: las demás no se tocan, pero
+                lo que se añada allí después de la 100 no llega solo.{' '}
+                <button className="link-btn" onClick={() => setHelp(true)}>
+                  Traer la lista entera
+                </button>
+              </>
+            )}
           </>
         )}
       </span>
       <span className="link-actions">
+        {link.partial && (
+          <button className="btn btn-sm btn-primary" disabled={st.busy} onClick={() => setHelp(true)}>
+            Traer la lista entera
+          </button>
+        )}
         <button className="btn btn-sm btn-outline" disabled={st.busy} onClick={() => void refreshPlaylist(p.id)}>
           Actualizar ahora
         </button>
@@ -623,6 +641,7 @@ function LinkBar({ p }: { p: Playlist }) {
           Desenlazar
         </button>
       </span>
+      {help && <FullListHelp p={p} onClose={() => setHelp(false)} />}
     </div>
   );
 }
@@ -665,7 +684,7 @@ function ListRecs({ p }: { p: Playlist }) {
       {recs && !shown.length && <p className="muted small">No hay más recomendaciones ahora mismo. Prueba con Actualizar.</p>}
       <ol className="rows">
         {shown.map((t, i) => (
-          <li key={trackKey(t)} className="row" onClick={() => controls.playList(shown, i, source)}>
+          <li key={trackKey(t)} className="row" {...pressable(`${t.title}, de ${t.artist}`)} onClick={() => controls.playList(shown, i, source)}>
             <span className="row-n" />
             <Art t={t} className="row-art" px={144} />
             <span className="row-text">

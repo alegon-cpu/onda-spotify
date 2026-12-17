@@ -58,7 +58,7 @@ export function ImportDialog() {
       const p = library.createPlaylist(name);
       const now = Date.now();
       const tracks = r.tracks.map((t) => ({ ...t, addedAt: now }));
-      const link = !file && keep && r.link ? { url: r.url ?? input.trim(), source: r.link, syncedAt: now } : undefined;
+      const link = !file && keep && r.link ? { url: r.url ?? input.trim(), source: r.link, syncedAt: now, ...(r.partial ? { partial: true } : {}) } : undefined;
       playlistsStore.set((ps) => ps.map((x) => (x.id === p.id ? { ...x, tracks, ...(link ? { link } : {}) } : x)));
       setOpen(false);
       go({ name: 'playlist', id: p.id });
