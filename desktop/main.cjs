@@ -66,6 +66,8 @@ ipcMain.handle('onda:install-update', async (e, url) => {
     const q = (x) => `'${String(x).replace(/'/g, "''")}'`;
     const ps = [
       `try { Wait-Process -Id ${process.pid} -Timeout 15 -ErrorAction Stop } catch {}`,
+      // y a que se cierren también sus procesos de ayuda (pantalla, sonido…)
+      `try { Get-Process -Name 'Onda' -ErrorAction Stop | Wait-Process -Timeout 10 -ErrorAction Stop } catch {}`,
       `Start-Process -FilePath ${q(file)} -ArgumentList '/S','--force-run' -Wait`,
       // por si el instalador no la abriera: se abre aquí (si ya está abierta, no pasa nada)
       `Start-Sleep -Seconds 2`,
