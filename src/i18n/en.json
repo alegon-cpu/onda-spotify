@@ -708,5 +708,6 @@
   "No he encontrado canciones en ese archivo.": "I couldn't find any songs in that file.",
   "No encuentro la columna con el título de las canciones en ese archivo.": "I can't find the song title column in that file.",
   "Enlace de compartir de Deezer o Spotify": "Deezer or Spotify share link",
-  "Ese enlace ya no funciona o no lleva a una lista.": "That link no longer works or doesn't lead to a playlist."
+  "Ese enlace ya no funciona o no lleva a una lista.": "That link no longer works or doesn't lead to a playlist.",
+  "Sube las canciones que suenan bajas, baja las que suenan muy altas y cada canción nueva entra poco a poco: nada de sustos al cambiar de canción.": "Turns up quiet songs, turns down very loud ones and fades each new song in: no surprises when the song changes."
 }

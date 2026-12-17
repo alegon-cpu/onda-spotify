@@ -272,8 +272,8 @@ export function SettingsView() {
             <Toggle label="Seguir en la bandeja" checked={!!s.closeToTray} onChange={(v) => updateSettings({ closeToTray: v })} />
           </Row>
         )}
-        {isDesktopApp && appAtLeast('2.0.0') && (
-          <Row title="Igualar volumen" desc="Sube las canciones que suenan bajas y baja las que suenan muy altas, para no tener que tocar el volumen.">
+        {((isDesktopApp && appAtLeast('2.0.0')) || (isNativeApp && isAndroid && appAtLeast('2.5.0'))) && (
+          <Row title="Igualar volumen" desc="Sube las canciones que suenan bajas, baja las que suenan muy altas y cada canción nueva entra poco a poco: nada de sustos al cambiar de canción.">
             <Toggle label="Igualar volumen" checked={s.normalize !== false} onChange={(v) => updateSettings({ normalize: v })} />
           </Row>
         )}

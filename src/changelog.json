@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.5.0",
+    "notes": [
+      "Igualar volumen mejorado: cada canción nueva entra poco a poco hasta su volumen igualado, sin sustos al cambiar de canción. Ahora también en el móvil (Ajustes → Reproducción)",
+      "PC: en Reproduciendo a pantalla grande los botones ya no se mueven al cambiar de canción, y el visualizador ya no se sale por el borde",
+      "El aviso «Buscando otra versión…» ya no empuja los botones: sale flotando abajo"
+    ]
+  },
+  {
     "version": "2.4.3",
     "notes": [
       "Deezer: las listas largas se importan enteras (hasta 2000 canciones), también con el enlace de «Compartir» de la app de Deezer"

@@ -1198,3 +1198,19 @@ body { background: var(--bg); }
 .lyrics-box { position: relative; }
 .lyrics-back { position: absolute; z-index: 2; left: 50%; bottom: 14px; transform: translateX(-50%); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
 .lyrics { overscroll-behavior: contain; touch-action: pan-y; }
+
+/* Reproduciendo: nada se mueve al cambiar de canción */
+/* el aviso «Buscando otra versión…» flota abajo en vez de empujar los botones */
+.np-note { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; margin: 0; padding: 7px 14px; border-radius: 14px; background: rgb(10 8 22 / .78); color: #fff; backdrop-filter: blur(8px); max-width: min(90vw, 520px); pointer-events: none; }
+@media (min-width: 1100px) and (pointer: fine) {
+  /* sitio fijo para un título de 2 líneas: uno corto queda abajo, junto al artista, sin mover lo demás */
+  .np-titles { min-height: calc(clamp(44px, 4.4vw, 96px) * 2.04 + clamp(18px, 1.5vw, 28px) * 1.5); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; }
+  .np-titles .link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .np-meta { align-items: flex-end; }
+  .np-meta .icon-btn.heart { margin-bottom: 4px; }
+  /* los botones de abajo siempre en 2 filas: el del disco se recorta si su nombre es largo */
+  .np-extra { min-height: calc(2 * 41px + 8px); align-content: flex-start; }
+  .np-extra .chip { max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* el visualizador, dentro de su columna (antes se salía y se cortaba en el borde) */
+  .np-viz { width: 100% !important; margin-left: 0; margin-right: 0; }
+}

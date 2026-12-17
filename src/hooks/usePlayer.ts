@@ -146,15 +146,23 @@ export function usePlayer(hostId: string) {
     // Apps: ecualizador (graves y agudos)
     const { eqBass = 0, eqTreble = 0 } = settingsStore.get();
     if (canEq) f?.contentWindow?.postMessage({ onda: 'eq', bass: eqBass, treble: eqTreble }, '*');
-    // App de PC: igualar el volumen entre canciones (lo hace el script de sonido del reproductor)
+    // Apps de PC y Android: igualar el volumen entre canciones (lo hace el script de sonido del reproductor)
     f?.contentWindow?.postMessage({ onda: 'normalize', on: settingsStore.get().normalize !== false }, '*');
   }, [hostId]);
   useEffect(() => {
     const offVis = onVisibility(sendQuality);
     const offSet = onDataSaverChange(sendQuality);
+    // al tocar «Igualar volumen» o el ecualizador en Ajustes, se aplica al momento
+    let last = '';
+    const offPrefs = settingsStore.subscribe(() => {
+      const { normalize, eqBass, eqTreble } = settingsStore.get();
+      const k = `${normalize}|${eqBass}|${eqTreble}`;
+      if (k !== last) (last = k), sendQuality();
+    });
     return () => {
       offVis();
       offSet();
+      offPrefs();
     };
   }, [sendQuality]);
   const volRef = useRef(volume);
