@@ -1,56 +1,57 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { settingsStore, useStore } from '../lib/store';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { Art } from './Art';
 import { appHidden } from '../lib/visibility';
+import type { Settings } from '../lib/types';
 
 /**
  * El reproductor de YouTube vive en UN solo contenedor fijo (moverlo en el DOM lo reiniciaría).
  * Cada <VideoSlot> marca un hueco en pantalla; el contenedor se coloca encima del último hueco
- * visible. Si no hay ninguno, flota en una esquina.
+ * visible. Sin huecos, el reproductor se queda en un rincón de 2 px: se oye igual y no pinta nada.
  *
- * Con "Ver el vídeo" apagado (lo normal) los huecos enseñan la portada y el reproductor se queda
- * en un rincón de 2 px: se oye igual y gasta mucha menos batería que pintando el vídeo.
+ * La portada va siempre delante. Según «Vídeo de la canción» el vídeo se ve detrás, difuminado:
+ * - nunca: solo portada (lo que menos gasta)
+ * - grande: de fondo en la pantalla grande de la canción
+ * - siempre: además, detrás de la portada del panel «Reproduciendo»
+ * El vídeo se recorta por los bordes para que no se vea nada de YouTube (título, logo, barras).
  */
 type Listener = () => void;
+type Mode = NonNullable<Settings['videoMode']>;
 const slots: HTMLElement[] = [];
 const listeners = new Set<Listener>();
 const notify = () => listeners.forEach((l) => l());
 
-// Huecos de pantalla completa abiertos: con «Vídeo en pantalla completa» solo ahí se ve el vídeo
-let fullOpen = 0;
-const fullListeners = new Set<Listener>();
-const setFull = (d: number) => {
-  fullOpen += d;
-  fullListeners.forEach((l) => l());
+export const videoMode = (s: Settings = settingsStore.get()): Mode => s.videoMode ?? 'nunca';
+export const videoBlur = (s: Settings = settingsStore.get()) => s.videoBlur ?? 24;
+
+// ¿Se ve ahora el vídeo? (para pedir a YouTube calidad solo cuando se nota)
+let shown = false;
+const shownListeners = new Set<Listener>();
+const setShown = (v: boolean) => {
+  if (v === shown) return;
+  shown = v;
+  shownListeners.forEach((l) => l());
 };
-const useFullOpen = () =>
-  useSyncExternalStore(
-    (l) => {
-      fullListeners.add(l);
-      return () => fullListeners.delete(l);
-    },
-    () => fullOpen > 0,
-  );
-/** ¿Se está viendo el vídeo ahora? (para pedir a YouTube buena calidad solo entonces) */
-export const videoVisible = () => {
-  const s = settingsStore.get();
-  return !!s.showVideo || (!!s.videoFull && fullOpen > 0);
-};
-const onVideoVisible = (l: Listener) => {
-  fullListeners.add(l);
+/** Calidad buena solo si el vídeo se ve y casi sin difuminar; muy difuminado, la mínima basta */
+export const videoVisible = () => shown && videoBlur() < 12;
+export const onVideoVisible = (l: Listener) => {
+  shownListeners.add(l);
   const off = settingsStore.subscribe(l);
   return () => {
-    fullListeners.delete(l);
+    shownListeners.delete(l);
     off();
   };
 };
-export { onVideoVisible };
 
-/** Hueco del vídeo: enseña el vídeo o, si está oculto, la portada de la canción. */
-export function VideoSlot({ className = '', full = false }: { className?: string; full?: boolean }) {
-  const { showVideo, videoFull } = useStore(settingsStore);
-  return showVideo || (videoFull && full) ? <RealSlot className={className} full={full} /> : <CoverSlot className={className} />;
+/**
+ * Hueco del vídeo. `backdrop`: fondo de la pantalla grande. `full`: la portada de la pantalla
+ * grande (siempre portada: el vídeo va detrás, en el fondo).
+ */
+export function VideoSlot({ className = '', full = false, backdrop = false }: { className?: string; full?: boolean; backdrop?: boolean }) {
+  const mode = videoMode(useStore(settingsStore));
+  if (backdrop) return mode === 'nunca' ? null : <RealSlot className={`video-backdrop ${className}`} />;
+  return !full && mode === 'siempre' ? <RealSlot className={className} /> : <CoverSlot className={className} />;
 }
 
 function CoverSlot({ className }: { className: string }) {
@@ -64,13 +65,8 @@ function CoverSlot({ className }: { className: string }) {
   );
 }
 
-function RealSlot({ className, full }: { className: string; full: boolean }) {
+function RealSlot({ className }: { className: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!full) return;
-    setFull(1);
-    return () => setFull(-1);
-  }, [full]);
   useLayoutEffect(() => {
     const el = ref.current!;
     slots.push(el);
@@ -86,23 +82,31 @@ function RealSlot({ className, full }: { className: string; full: boolean }) {
   return <div ref={ref} className={`video-slot ${className}`} />;
 }
 
+type Rect = { top: number; left: number; width: number; height: number; back: boolean };
+
 export function VideoDock({ active, hostId }: { active: boolean; hostId: string }) {
-  const [rect, setRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+  const [rect, setRect] = useState<Rect | null>(null);
   const raf = useRef(0);
-  const { showVideo: always, videoFull } = useStore(settingsStore);
-  const fullOn = useFullOpen();
-  const showVideo = always || (!!videoFull && fullOn);
+  const s = useStore(settingsStore);
+  const on = videoMode(s) !== 'nunca';
+  const { state } = usePlayerCtx();
+  const t = state.current;
 
   useEffect(() => {
-    if (!showVideo) return setRect(null);
+    if (!on) return setRect(null);
     const update = () => {
       cancelAnimationFrame(raf.current);
       raf.current = requestAnimationFrame(() => {
-        const el = [...slots].reverse().find((s) => s.offsetParent !== null && s.clientHeight > 0);
+        const el = [...slots].reverse().find((x) => x.offsetParent !== null && x.clientHeight > 0);
         if (!el) return setRect((o) => (o ? null : o));
         const r = el.getBoundingClientRect();
+        const back = el.classList.contains('video-backdrop');
         // solo si se ha movido: si no, nada que volver a dibujar
-        setRect((o) => (o && o.top === r.top && o.left === r.left && o.width === r.width && o.height === r.height ? o : { top: r.top, left: r.left, width: r.width, height: r.height }));
+        setRect((o) =>
+          o && o.top === r.top && o.left === r.left && o.width === r.width && o.height === r.height && o.back === back
+            ? o
+            : { top: r.top, left: r.left, width: r.width, height: r.height, back },
+        );
       });
     };
     listeners.add(update);
@@ -117,13 +121,25 @@ export function VideoDock({ active, hostId }: { active: boolean; hostId: string 
       window.removeEventListener('scroll', update, true);
       window.clearInterval(iv);
     };
-  }, [showVideo]);
+  }, [on]);
 
-  const style = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : undefined;
-  const where = !showVideo ? 'hidden-video' : rect ? 'slotted' : 'floating';
+  const visible = on && !!rect && active;
+  useEffect(() => setShown(visible), [visible]);
+
+  const style = rect
+    ? ({ top: rect.top, left: rect.left, width: rect.width, height: rect.height, ['--vblur' as string]: `${videoBlur(s)}px` } as React.CSSProperties)
+    : undefined;
+  const where = !rect ? 'hidden-video' : rect.back ? 'backdrop' : 'slotted';
   return (
-    <div className={`video-dock ${active ? '' : 'idle'} ${where}`} style={style} aria-hidden={!showVideo}>
-      <div id={hostId} />
+    <div className={`video-dock ${active ? '' : 'idle'} ${where}`} style={style} aria-hidden="true">
+      <div className="vd-crop">
+        <div id={hostId} />
+      </div>
+      {where === 'slotted' && t && (
+        <div className="vd-cover">
+          <Art t={t} big alt="" />
+        </div>
+      )}
     </div>
   );
 }

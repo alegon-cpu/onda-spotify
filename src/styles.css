@@ -1285,3 +1285,23 @@ body { background: var(--bg); }
 .full-list > *, .fl-way { flex: none; }
 /* Los botones de la ventana van pegados a la esquina, por encima del margen de la app */
 @media (min-width: 900px) { :root.desktop-app .titlebar .win-buttons { margin-right: -10px; } }
+
+/* Vídeo de fondo: la portada delante y el vídeo detrás, difuminado y recortado (sin nada de YouTube) */
+.video-dock .vd-crop { position: absolute; inset: 0; overflow: hidden; container-type: size; pointer-events: none; }
+.video-dock.slotted, .video-dock.backdrop { pointer-events: none; background: #000; }
+.video-dock.slotted .vd-crop #yt-host, .video-dock.slotted .vd-crop iframe,
+.video-dock.backdrop .vd-crop #yt-host, .video-dock.backdrop .vd-crop iframe {
+  position: absolute; left: 50%; top: 50%; width: calc(max(100cqw, 177.78cqh) * 1.3); height: calc(max(56.25cqw, 100cqh) * 1.3);
+  transform: translate(-50%, -50%); filter: blur(var(--vblur, 24px)) saturate(1.35) brightness(.85);
+}
+.video-dock.backdrop { z-index: 39; border-radius: 0; box-shadow: none; transition: none; }
+.video-dock .vd-cover { position: absolute; inset: 14%; border-radius: 12px; overflow: hidden; box-shadow: 0 14px 40px rgb(0 0 0 / .55); }
+.video-dock .vd-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.video-backdrop { position: absolute; inset: 0; z-index: -1; background: transparent; border-radius: 0; pointer-events: none; }
+/* Con vídeo de fondo, la pantalla grande se vuelve translúcida para que se vea detrás */
+.np-screen:has(.video-backdrop) { background: linear-gradient(to bottom, rgb(0 0 0 / .25), rgb(0 0 0 / .35) 55%, rgb(5 4 9 / .8)); }
+.np-screen:has(.video-backdrop) .np-bg { display: none; }
+/* La portada grande siempre cuadrada, también con la ventana más alta que ancha */
+.np-stage { container-type: inline-size; }
+.np-video.cover-slot { max-height: 100cqw; }
+.video-dock .vd-cover { inset: auto; left: 50%; top: 50%; height: 74%; max-width: 74%; aspect-ratio: 1; transform: translate(-50%, -50%); }

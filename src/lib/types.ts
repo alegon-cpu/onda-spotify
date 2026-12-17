@@ -99,8 +99,12 @@ export interface Settings {
   discord: boolean;
   /** Ver el vídeo de YouTube (si no, se ve la portada) */
   showVideo: boolean;
-  /** ver el vídeo en vez de la portada, solo en la pantalla grande de la canción */
+  /** (antiguo) vídeo en la pantalla grande: pasa a videoMode 'grande' */
   videoFull?: boolean;
+  /** vídeo de fondo detrás de la portada: nunca, en la pantalla grande o siempre */
+  videoMode?: 'nunca' | 'grande' | 'siempre';
+  /** difuminado del vídeo de fondo, en px */
+  videoBlur?: number;
   /** Qué enseña el panel de la derecha */
   panelView: 'queue' | 'lyrics';
   /** Ahorro de datos: automático (con datos móviles), siempre o nunca */

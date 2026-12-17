@@ -62,6 +62,8 @@ export const settingsStore = createStore<Settings>('onda.settings', {
 export const updateSettings = (p: Partial<Settings>) => settingsStore.set((s) => ({ ...s, ...p }));
 // El vídeo ya no se enseña nunca (solo gastaba): quien lo tuviera encendido pasa a la portada
 if (settingsStore.get().showVideo) updateSettings({ showVideo: false });
+// quien encendió «Vídeo en pantalla grande» (3.0.6) pasa a la opción equivalente
+if (settingsStore.get().videoFull && !settingsStore.get().videoMode) updateSettings({ videoMode: 'grande', videoFull: false });
 
 /** Artistas y álbumes guardados (del catálogo) */
 export interface SavedArtist { id: number; name: string; image: string }

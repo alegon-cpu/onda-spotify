@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.0.7",
+    "notes": [
+      "«Vídeo de la canción» en Ajustes: Nunca, En grande o Siempre. La portada va siempre delante y el vídeo se ve detrás, de fondo, recortado para que no se vea nada de YouTube",
+      "En la pantalla grande, el botón «Radio de la canción» pasa a ser «Vídeo»: cambia el vídeo de fondo entre Nunca, En grande y Siempre",
+      "Nuevo «Difuminado del vídeo»: de nítido a muy difuminado (muy difuminado gasta menos)",
+      "La portada grande ya no se estira con la ventana más alta que ancha"
+    ]
+  },
+  {
     "version": "3.0.6",
     "notes": [
       "Nuevo ajuste «Vídeo en pantalla grande»: al abrir la canción en grande se ve el vídeo en vez de la portada (en el resto, portada y sin cargar el vídeo)",

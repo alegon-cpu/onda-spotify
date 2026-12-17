@@ -11,7 +11,7 @@ import { LyricsView } from './LyricsView';
 import { isMobile } from '../lib/device';
 import { trackKey, type Track } from '../lib/types';
 import { fmtNum } from '../lib/format';
-import { ChevronDownIcon, HeartIcon, HeartOutlineIcon, MoreIcon, RadioIcon } from './Icons';
+import { ChevronDownIcon, HeartIcon, HeartOutlineIcon, MoreIcon } from './Icons';
 import { Seek, Transport, Volume } from './PlayerBar';
 import { VideoSlot } from './VideoDock';
 import { Visualizer, Eq } from './Visualizer';
@@ -338,6 +338,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
   return (
     <div ref={screenRef} className="np-screen" style={{ ['--np' as string]: color }} role="dialog" aria-label="Reproduciendo">
       <div className="np-bg" style={{ backgroundImage: `url(${knownArt(t)})` }} />
+      <VideoSlot backdrop />
       <div className="np-aura" aria-hidden="true">
         <span className="aura a" />
         <span className="aura b" />
@@ -412,9 +413,7 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
             <Transport big />
             <Volume big />
             <div className="np-extra">
-              <button className="chip" onClick={() => void controls.startRadio(t)}>
-                <RadioIcon size={16} /> Radio de la canción
-              </button>
+              <VideoChip />
               <SleepChip />
               {t.albumId && (
                 <button
@@ -454,5 +453,28 @@ export function NowPlayingScreen({ onClose }: { onClose: () => void }) {
       {menu && <TrackMenu t={t} onClose={() => setMenu(false)} />}
       {versions && <VersionsSheet onClose={() => setVersions(false)} />}
     </div>
+  );
+}
+
+const VIDEO_MODES = [
+  ['nunca', 'Nunca'],
+  ['grande', 'En grande'],
+  ['siempre', 'Siempre'],
+] as const;
+/** Vídeo de fondo: cambia entre Nunca, En grande y Siempre (lo mismo que en Ajustes) */
+function VideoChip() {
+  const s = useStore(settingsStore);
+  const mode = s.videoMode ?? 'nunca';
+  const i = VIDEO_MODES.findIndex(([v]) => v === mode);
+  const next = VIDEO_MODES[(i + 1) % VIDEO_MODES.length];
+  return (
+    <button
+      className={`chip ${mode !== 'nunca' ? 'on' : ''}`}
+      onClick={() => updateSettings({ videoMode: next[0] })}
+      aria-label={`Vídeo de fondo: ${VIDEO_MODES[i][1]}. Pulsa para cambiar a ${next[1]}`}
+      title="Vídeo de fondo detrás de la portada"
+    >
+      🎬 Vídeo: {VIDEO_MODES[i][1]}
+    </button>
   );
 }

@@ -278,9 +278,26 @@ export function SettingsView() {
           </Row>
         )}
         {canEq && <EqRow bass={s.eqBass ?? 0} treble={s.eqTreble ?? 0} />}
-        <Row title="Vídeo en pantalla grande" desc="Al abrir la canción en grande se ve el vídeo en vez de la portada. En el resto de Onda sigue la portada y el vídeo no se carga, para gastar menos.">
-          <Toggle label="Vídeo en pantalla grande" checked={!!s.videoFull} onChange={(v) => updateSettings({ videoFull: v })} />
+        <Row title="Vídeo de la canción" desc="La portada va siempre delante y el vídeo se ve detrás, de fondo. «En grande»: solo al abrir la canción en grande. «Siempre»: también detrás de la portada del panel Reproduciendo. «Nunca» es lo que menos gasta.">
+          <div className="seg">
+            {(
+              [
+                ['nunca', 'Nunca'],
+                ['grande', 'En grande'],
+                ['siempre', 'Siempre'],
+              ] as const
+            ).map(([v, l]) => (
+              <button key={v} className={(s.videoMode ?? 'nunca') === v ? 'on' : ''} onClick={() => updateSettings({ videoMode: v })}>
+                {l}
+              </button>
+            ))}
+          </div>
         </Row>
+        {(s.videoMode ?? 'nunca') !== 'nunca' && (
+          <Row title="Difuminado del vídeo" desc={`${(s.videoBlur ?? 24) === 0 ? 'Nítido' : `${s.videoBlur ?? 24} de 40`}. Muy difuminado gasta menos: se pide a YouTube la calidad más baja, que ni se nota.`}>
+            <input type="range" min={0} max={40} step={2} value={s.videoBlur ?? 24} onChange={(e) => updateSettings({ videoBlur: Number(e.target.value) })} aria-label="Difuminado del vídeo" />
+          </Row>
+        )}
         <Row title="Ahorro de datos" desc={`Busca menos canciones por adelantado y gasta menos datos.${isMobile ? ' «Automático» lo activa con datos móviles.' : ''}`}>
           <div className="seg">
             {(
