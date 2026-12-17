@@ -148,7 +148,16 @@ export async function importFrom(input: string, onProgress: (done: number, total
         return { name: al.title, tracks: (al.tracks?.data ?? []).map((t) => fromDz(t, al)).map((t) => ({ ...t, src: trackKey(t) })), unmatched: 0, link: 'deezer' };
       }
       const pl = await catalog.playlist(+id);
-      return { name: pl.title, tracks: (pl.tracks?.data ?? []).map((t) => fromDz(t)).map((t) => ({ ...t, src: trackKey(t) })), unmatched: 0, link: 'deezer' };
+      const list = [...(pl.tracks?.data ?? [])];
+      // las listas largas vienen por partes: se piden las que faltan (hasta 2000 canciones)
+      const total = Math.min(2000, (pl as { nb_tracks?: number }).nb_tracks ?? 0);
+      while (list.length < total) {
+        const more = await catalog.playlistTracks(+id, list.length);
+        if (!more.length) break;
+        list.push(...more);
+        onProgress(list.length, 0);
+      }
+      return { name: pl.title, tracks: list.map((t) => fromDz(t)).map((t) => ({ ...t, src: trackKey(t) })), unmatched: 0, link: 'deezer' };
     }
     case 'text': {
       const items = parseText(s);

@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.4.3",
+    "notes": [
+      "Deezer: las listas largas se importan enteras (hasta 2000 canciones), también con el enlace de «Compartir» de la app de Deezer"
+    ]
+  },
+  {
     "version": "2.4.2",
     "notes": [
       "Importa listas de Apple Music y con el enlace de «Compartir» de las apps de Deezer y Spotify, y desde archivo: CSV de cualquier app (Tidal, Amazon Music, SoundCloud… exportando con TuneMyMusic o Soundiiz), M3U, XSPF y listas de iTunes / Música",

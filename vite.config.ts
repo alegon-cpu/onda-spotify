@@ -49,7 +49,7 @@ const EXTERNAL = /^https:\/\/([\w-]+\.)*(googleapis\.com|youtube\.com|youtube-no
 const devApi = (): Plugin => ({
   name: 'onda-dev-api',
   configureServer(server) {
-    for (const name of ['spotify', 'yt']) {
+    for (const name of ['spotify', 'apple', 'expand', 'yt']) {
       server.middlewares.use(`/api/${name}`, async (req, res) => {
         const mod = await server.ssrLoadModule(`/api/${name}.ts`);
         const r: Response = await mod.GET(new Request('http://localhost' + ((req as { originalUrl?: string }).originalUrl ?? req.url)));

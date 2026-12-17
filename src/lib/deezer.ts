@@ -121,6 +121,7 @@ export const catalog = {
   chartAlbums: () => dz<List<DzAlbum>>('/chart/0/albums?limit=20').then((r) => r.data ?? []),
   chartPlaylists: () => dz<List<DzPlaylist>>('/chart/0/playlists?limit=12').then((r) => r.data ?? []),
   playlist: (id: number) => dz<DzPlaylist & { tracks: List<DzTrack> }>(`/playlist/${id}`),
+  playlistTracks: (id: number, index: number) => dz<List<DzTrack>>(`/playlist/${id}/tracks?index=${index}&limit=100`).then((r) => r.data ?? []),
 };
 
 /** Busca el id de Deezer de un artista por su nombre (para historial antiguo de YouTube). */
