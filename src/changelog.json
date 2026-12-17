@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.5.1",
+    "notes": [
+      "Se acabó el aviso de actualizar en bucle: las versiones pequeñas se ponen solas cuando Onda está escondida y sin sonar, sin preguntar",
+      "Si una actualización no llega a cargar bien, Onda lo arregla sola una vez y no vuelve a insistir",
+      "Cuando hay que instalar la app nueva, «Más tarde» deja de avisar durante 4 horas"
+    ]
+  },
+  {
     "version": "2.5.0",
     "notes": [
       "Igualar volumen mejorado: cada canción nueva entra poco a poco hasta su volumen igualado, sin sustos al cambiar de canción. Ahora también en el móvil (Ajustes → Reproducción)",

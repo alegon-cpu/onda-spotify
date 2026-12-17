@@ -8,6 +8,10 @@ const RESUME_KEY = 'onda.resumeAfterUpdate';
 const JUST_KEY = 'onda.justUpdated';
 const WAIT_S = 8;
 const LATER_MS = 10 * 60 * 1000;
+/** «Más tarde» con una app que instalar: no vuelve a salir hasta dentro de unas horas */
+const LATER_APP_MS = 4 * 60 * 60 * 1000;
+/** Intentos de actualizar en silencio, por versión (para no recargar en bucle si algo falla) */
+const TRIED_KEY = 'onda.updTried';
 
 interface Release {
   version: string;
@@ -101,6 +105,8 @@ export async function checkForUpdate(): Promise<'new' | 'latest' | 'offline'> {
 
 function useNewRelease(onFound: () => void) {
   const [rel, setRel] = useState<Release | null>(null);
+  /** encontrada al pulsar «Buscar actualizaciones»: se enseña el aviso aunque sea solo web */
+  const [asked, setAsked] = useState(false);
   const foundRef = useRef(onFound);
   foundRef.current = onFound;
   useEffect(() => {
@@ -110,6 +116,7 @@ function useNewRelease(onFound: () => void) {
     };
     const onManual = (e: Event) => {
       setRel((e as CustomEvent<Release>).detail);
+      setAsked(true);
       foundRef.current();
     };
     window.addEventListener(FOUND, onManual);
@@ -127,7 +134,7 @@ function useNewRelease(onFound: () => void) {
       window.removeEventListener(FOUND, onManual);
     };
   }, []);
-  return rel;
+  return { rel, asked };
 }
 
 /** Baja la versión nueva (si hay service worker, que la active) y recarga. */
@@ -197,7 +204,7 @@ export function UpdatePrompt() {
   useRegister();
   const { state, controls } = usePlayerCtx();
   const [later, setLater] = useState(0);
-  const rel = useNewRelease(() => setLater(0));
+  const { rel, asked } = useNewRelease(() => setLater(0));
   const [busy, setBusy] = useState(false);
   /** instalando la app: progreso de la descarga y en qué punto va */
   const [pct, setPct] = useState(-1);
@@ -205,7 +212,10 @@ export function UpdatePrompt() {
   const [err, setErr] = useState('');
   const [left, setLeft] = useState(WAIT_S);
   const [, tick] = useState(0);
-  const show = !!rel && Date.now() >= later;
+  // Las versiones que solo cambian la web no molestan: se aplican solas cuando Onda está escondida
+  // y sin sonar (o al pulsar «Buscar actualizaciones»). Solo sale el aviso si hay app que instalar.
+  const quiet = !!rel && !needsApp(rel) && !asked;
+  const show = !!rel && !quiet && Date.now() >= later;
 
   // Al pasar los 10 minutos de "más tarde", vuelve a salir
   useEffect(() => {
@@ -247,6 +257,23 @@ export function UpdatePrompt() {
   };
   const restartRef = useRef(restart);
   restartRef.current = restart;
+
+  // Actualización silenciosa: con Onda escondida y sin música, se recarga a la versión nueva.
+  // Como mucho un intento por versión cada 6 h: si la recarga no llega a la nueva, no hay bucle.
+  const idle = !state.isPlaying && !state.loading;
+  const [hidden, setHidden] = useState(appHidden());
+  useEffect(() => onVisibility(() => setHidden(appHidden())), []);
+  useEffect(() => {
+    if (!quiet || !rel || !idle || !hidden || busy) return;
+    const [v, at] = (localStorage.getItem(TRIED_KEY) ?? '').split('|');
+    if (v === rel.version && Date.now() - Number(at) < 6 * 3600_000) return;
+    const id = window.setTimeout(() => {
+      if (!appHidden()) return;
+      localStorage.setItem(TRIED_KEY, `${rel.version}|${Date.now()}`);
+      restartRef.current();
+    }, 4000);
+    return () => window.clearTimeout(id);
+  }, [quiet, rel?.version, idle, hidden, busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     // Instalar la app no empieza solo: puede ser una descarga grande y en el móvil hay que confirmarla
@@ -301,13 +328,13 @@ export function UpdatePrompt() {
           <button
             className="btn btn-outline"
             onClick={() => {
-              setLater(Date.now() + LATER_MS);
+              setLater(Date.now() + (app ? LATER_APP_MS : LATER_MS));
               setBusy(false);
               setPhase('');
             }}
             disabled={busy && phase === ''}
           >
-            {phase === 'installing' || phase === 'browser' ? 'Cerrar' : 'En 10 minutos'}
+            {phase === 'installing' || phase === 'browser' ? 'Cerrar' : app ? 'Más tarde' : 'En 10 minutos'}
           </button>
         </div>
       </div>
@@ -322,7 +349,25 @@ function JustUpdated() {
   useEffect(() => {
     if (!ver) return;
     localStorage.removeItem(JUST_KEY);
-    if (ver !== __APP_VERSION__) return setVer(null); // la recarga no llegó a la versión nueva
+    if (ver !== __APP_VERSION__) {
+      // La recarga no llegó a la versión nueva (la copia sin conexión seguía sirviendo la vieja):
+      // se tira esa copia y se recarga una sola vez. Así el aviso no vuelve a salir en bucle.
+      if (newer(ver, __APP_VERSION__) && !sessionStorage.getItem('onda.updHealed')) {
+        sessionStorage.setItem('onda.updHealed', '1');
+        void (async () => {
+          try {
+            const regs = (await navigator.serviceWorker?.getRegistrations()) ?? [];
+            await Promise.all(regs.map((r) => r.unregister()));
+            const keys = (await caches?.keys()) ?? [];
+            await Promise.all(keys.filter((k) => /workbox-precache|onda-pages/.test(k)).map((k) => caches.delete(k)));
+          } catch {
+            /* se recarga igualmente */
+          }
+          location.reload();
+        })();
+      }
+      return setVer(null);
+    }
     const t = window.setTimeout(() => setVer(null), 9000);
     return () => window.clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
