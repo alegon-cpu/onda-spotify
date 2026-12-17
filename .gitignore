@@ -13,3 +13,6 @@ instaladores
 *.keystore
 *.jks
 mobile/android/keys/
+
+# Documento para pasar a otra persona (no va al repo)
+prompt-app-musica-por-fases.md

@@ -47,7 +47,9 @@ interface CapBridge {
 async function installApp(r: Release, onProgress: (pct: number) => void): Promise<'installing' | 'browser'> {
   const cap = (window as unknown as { Capacitor?: CapBridge }).Capacitor;
   if (isDesktopApp) {
-    if (desktop?.installUpdate) {
+    // hasta la 2.4.0 el instalador oculto moría al cerrarse Onda (bucle de actualizar): en esas se
+    // baja con el navegador y se instala abriendo el archivo, una sola vez
+    if (desktop?.installUpdate && appAtLeast('2.4.1')) {
       await desktop.installUpdate(r.app!.exe, onProgress);
       return 'installing';
     }

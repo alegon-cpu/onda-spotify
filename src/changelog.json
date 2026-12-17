@@ -1,5 +1,11 @@
 [
   {
+    "version": "2.4.1",
+    "notes": [
+      "PC: arreglado el bucle de «Actualizar»: el instalador se cerraba junto con Onda y no llegaba a instalar nada. Si tienes la 2.4.0 o anterior, esta vez la app nueva se baja con el navegador: ábrela y se instala"
+    ]
+  },
+  {
     "version": "2.4.0",
     "notes": [
       "PC: a partir de ahora las actualizaciones son pequeñas (unos MB en vez de bajar el instalador entero de 120 MB)",

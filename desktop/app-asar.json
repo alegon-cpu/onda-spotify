@@ -1,6 +1,6 @@
 {
-  "version": "2.4.0",
+  "version": "2.4.1",
   "electron": "45.7.0",
-  "sha256": "e1e6c0da5d962178268d8cbe5e1358ccf437ee8afeabf2032f512c6ffc0ce38b",
-  "size": 2785012
+  "sha256": "efa6257f94a407e95d46f277f9f748a7915f1403300c992f719dded8c3036791",
+  "size": 2785358
 }

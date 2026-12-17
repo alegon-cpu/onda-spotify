@@ -94,13 +94,16 @@ function runHelper(lines) {
     `try { Get-Process -Name 'Onda' -ErrorAction Stop | Wait-Process -Timeout 10 -ErrorAction Stop } catch {}`,
     ...lines,
   ].join('; ');
-  require('node:child_process')
-    .spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    })
-    .unref();
+  const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const cp = require('node:child_process');
+  // Lanzado por Windows (WMI) y no como hijo de Onda: así no muere cuando Onda se cierra (antes
+  // el ayudante se cerraba con ella y nunca llegaba a instalar: «bucle de actualizar»).
+  const cmd = `"${exe}" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ${Buffer.from(ps, 'utf16le').toString('base64')}`;
+  const viaWmi = `$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psq(cmd)}; ProcessStartupInformation = $s }; exit $r.ReturnValue`;
+  const r = cp.spawnSync(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', viaWmi], { windowsHide: true, timeout: 20000 });
+  if (r.status === 0) return;
+  // si WMI no está, como antes
+  cp.spawn(exe, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-Command', ps], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 const psq = (x) => `'${String(x).replace(/'/g, "''")}'`;
 
