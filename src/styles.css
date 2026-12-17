@@ -1194,3 +1194,7 @@ body { background: var(--bg); }
 :root.lite .np-screen::before { display: none; }
 /* el visualizador sobresale un poco por los lados: sin barra de desplazamiento abajo */
 .np-body { overflow-x: hidden; }
+/* letra: botón para volver a seguir la canción tras leer a tu ritmo */
+.lyrics-box { position: relative; }
+.lyrics-back { position: absolute; z-index: 2; left: 50%; bottom: 14px; transform: translateX(-50%); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.lyrics { overscroll-behavior: contain; touch-action: pan-y; }

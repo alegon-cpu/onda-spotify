@@ -468,7 +468,7 @@ export function usePlayer(hostId: string) {
       const now = Date.now();
       let l = listen.current;
       if (!l || l.id !== cur.id) l = listen.current = { id: cur.id, ts: now, ms: 0, logged: false, last: now };
-      if (l.last) l.ms += Math.min(now - l.last, 6000);
+      if (l.last) l.ms += Math.min(now - l.last, 16_000);
       l.last = now;
       if (!l.logged && l.ms >= COUNT_AFTER_MS) {
         l.logged = true;
@@ -478,7 +478,8 @@ export function usePlayer(hostId: string) {
         l.flushed = l.ms;
         flushListen();
       }
-    }, hiddenNow ? 5000 : isMobile ? 1000 : 500);
+      // con la pantalla apagada basta cada 15 s: el móvil se despierta 3 veces menos
+    }, hiddenNow ? 15_000 : isMobile ? 1000 : 500);
     return () => window.clearInterval(id);
   }, [isPlaying, flushListen, hiddenNow]);
 

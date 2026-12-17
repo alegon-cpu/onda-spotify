@@ -1,7 +1,7 @@
 // Listas enlazadas: listas importadas de Spotify, Deezer o YouTube que se mantienen al día solas.
 // Cuando la original cambia, aquí entran las canciones nuevas y se van las que se quitaron allí.
 // Lo que quitas aquí no vuelve, y lo que añades tú aquí se queda (al final de la lista).
-import { detectSource, importFrom, srcKey } from "./importer";
+import { detectSource, expandLink, importFrom, remoteList, srcKey } from "./importer";
 import { createStore, playlistsStore } from "./store";
 import { trackKey, type LinkSource, type Playlist, type Track } from "./types";
 import { appHidden } from "./visibility";
@@ -9,6 +9,7 @@ import { appHidden } from "./visibility";
 /** Cada cuánto se mira la original (YouTube gasta cupo: menos a menudo). */
 const EVERY = {
   spotify: 30 * 60_000,
+  apple: 60 * 60_000,
   deezer: 30 * 60_000,
   youtube: 6 * 3600_000,
 } as const;
@@ -94,30 +95,20 @@ export async function refreshPlaylist(id: string): Promise<void> {
  * tú se quedan al final; y entran las que faltan de la original.
  */
 export async function linkPlaylist(id: string, url: string) {
+  if (detectSource(url) === "short") url = await expandLink(url);
   const source = detectSource(url);
-  if (source !== "spotify" && source !== "deezer" && source !== "youtube") {
+  if (source !== "spotify" && source !== "apple" && source !== "deezer" && source !== "youtube") {
     throw new Error(
-      "Pega el enlace de una lista pública de Spotify, Deezer, YouTube o YouTube Music.",
+      "Pega el enlace de una lista pública de Spotify, Apple Music, Deezer, YouTube o YouTube Music.",
     );
   }
   // qué canciones tiene la original (sin buscarlas todavía)
   let keys: Set<string>;
   setState(id, { busy: true });
   try {
-    if (source === "spotify") {
-      const r = await fetch(
-        `/api/spotify?url=${encodeURIComponent(url.trim())}`,
-      );
-      const data = await r
-        .json()
-        .catch(() => ({ error: "No se pudo conectar con Spotify." }));
-      if (!r.ok || data.error)
-        throw new Error(data.error ?? "No se pudo leer la lista de Spotify.");
-      keys = new Set(
-        (data.tracks as { title: string; artist: string }[]).map((t) =>
-          srcKey(t.title, t.artist),
-        ),
-      );
+    if (source === "spotify" || source === "apple") {
+      const data = await remoteList(source, url);
+      keys = new Set(data.tracks.map((t) => srcKey(t.title, t.artist)));
     } else {
       const r = await importFrom(url, () => {});
       keys = new Set(r.tracks.map((t) => t.src!));
@@ -126,7 +117,7 @@ export async function linkPlaylist(id: string, url: string) {
     setState(id, {});
   }
   const keyOf = (t: Track) =>
-    source === "spotify" ? srcKey(t.title, t.artist) : trackKey(t);
+    source === "spotify" || source === "apple" ? srcKey(t.title, t.artist) : trackKey(t);
   playlistsStore.set((ps) =>
     ps.map((p) =>
       p.id !== id
@@ -178,6 +169,7 @@ export function startLinkedRefresh() {
 
 export const sourceName = {
   spotify: "Spotify",
+  apple: "Apple Music",
   deezer: "Deezer",
   youtube: "YouTube",
 } as const;

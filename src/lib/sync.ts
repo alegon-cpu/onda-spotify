@@ -322,7 +322,8 @@ export function startSync(db: Firestore, fs: FS, uid: string) {
     clearTimeout(prefTimer);
     window.removeEventListener('onda:prefs', onPrefs);
   });
-  const iv = window.setInterval(flushPrefs, 60_000);
+  // con Onda escondida no se mira (al esconderla ya se guardó todo)
+  const iv = window.setInterval(() => !appHidden() && flushPrefs(), 60_000);
   stops.push(() => {
     offVis();
     window.removeEventListener('pagehide', flushPending);

@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.4.2",
+    "notes": [
+      "Importa listas de Apple Music y con el enlace de «Compartir» de las apps de Deezer y Spotify, y desde archivo: CSV de cualquier app (Tidal, Amazon Music, SoundCloud… exportando con TuneMyMusic o Soundiiz), M3U, XSPF y listas de iTunes / Música",
+      "Móvil: la letra ya no se desplaza de más; si la deslizas para leer a tu ritmo, deja de moverse sola y vuelve con «Volver a la canción»",
+      "Móvil: con la pantalla apagada el móvil se despierta menos (cada 15 s en vez de 5) y en Amigos ya no recibe lo que escuchan tus amigos hasta que vuelves"
+    ]
+  },
+  {
     "version": "2.4.1",
     "notes": [
       "PC: arreglado el bucle de «Actualizar»: el instalador se cerraba junto con Onda y no llegaba a instalar nada. Si tienes la 2.4.0 o anterior, esta vez la app nueva se baja con el navegador: ábrela y se instala"

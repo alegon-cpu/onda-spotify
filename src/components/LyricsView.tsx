@@ -3,6 +3,7 @@ import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { usePosition } from '../hooks/usePlayer';
 import { getLyrics, type Lyrics } from '../lib/lyrics';
 import { needsRomaji, romanize, translate } from '../lib/translate';
+import { appHidden } from '../lib/visibility';
 
 const EXTRA_KEY = 'onda.lyricsExtra';
 function readExtra(): { romaji: boolean; tr: boolean } {
@@ -68,14 +69,39 @@ export function LyricsView({ className = '' }: { className?: string }) {
   let cur = -1;
   if (lines) for (let i = 0; i < lines.length && lines[i].ms <= pos + 300; i++) cur = i;
 
+  // Si tocas o deslizas la letra para leerla, deja de seguir la canción un rato (antes te la
+  // movía mientras leías); vuelve a seguirla sola a los 5 s o al pulsar «Volver a la canción».
+  const [userAt, setUserAt] = useState(0);
+  const following = Date.now() - userAt > 5000;
   useEffect(() => {
     const el = box.current;
-    if (!el || cur < 0) return;
+    if (!el) return;
+    const mark = () => setUserAt(Date.now());
+    el.addEventListener('touchstart', mark, { passive: true });
+    el.addEventListener('touchmove', mark, { passive: true });
+    el.addEventListener('wheel', mark, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', mark);
+      el.removeEventListener('touchmove', mark);
+      el.removeEventListener('wheel', mark);
+    };
+  }, []);
+  useEffect(() => {
+    if (!userAt) return;
+    const id = window.setTimeout(() => setUserAt(0), 5100);
+    return () => window.clearTimeout(id);
+  }, [userAt]);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el || cur < 0 || !following || appHidden() || !el.clientHeight) return;
     const line = el.querySelector<HTMLElement>(`[data-i="${cur}"]`);
     if (!line) return;
-    const top = line.offsetTop - el.clientHeight / 2 + line.clientHeight / 2;
-    el.scrollTo({ top, behavior: 'smooth' });
-  }, [cur]);
+    // posición de la línea dentro de la letra (no respecto a otra parte de la pantalla)
+    const top = el.scrollTop + line.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 2 + line.clientHeight / 2;
+    const far = Math.abs(top - el.scrollTop) > el.clientHeight;
+    el.scrollTo({ top: Math.max(0, top), behavior: far ? 'auto' : 'smooth' });
+  }, [cur, following]);
 
   if (!t) return null;
   let body;
@@ -124,6 +150,11 @@ export function LyricsView({ className = '' }: { className?: string }) {
           {waiting && <span className="muted small">Preparando…</span>}
           {failed && <span className="muted small">No se ha podido. Comprueba la conexión.</span>}
         </div>
+      )}
+      {lines && !following && (
+        <button className="chip sm lyrics-back" onClick={() => setUserAt(0)}>
+          Volver a la canción
+        </button>
       )}
       <div className="lyrics" ref={box} aria-live="off">
       {body}

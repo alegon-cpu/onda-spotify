@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { detectSource, importFrom, type Source } from '../lib/importer';
+import { detectSource, importFile, importFrom, type Imported, type Source } from '../lib/importer';
 import { library, playlistsStore } from '../lib/store';
 import { useRouter } from '../hooks/useRouter';
 
@@ -9,8 +9,10 @@ export const openImport = () => window.dispatchEvent(new Event(OPEN));
 
 const LABEL: Record<Source, string> = {
   spotify: 'Lista de Spotify',
+  apple: 'Lista de Apple Music',
   youtube: 'Lista de YouTube / YouTube Music',
   deezer: 'Lista de Deezer',
+  short: 'Enlace de compartir de Deezer o Spotify',
   text: 'Lista de canciones',
 };
 
@@ -24,6 +26,7 @@ export function ImportDialog() {
   const [keep, setKeep] = useState(true);
   const { go } = useRouter();
   const field = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const on = () => {
@@ -43,18 +46,19 @@ export function ImportDialog() {
   const source = detectSource(input);
   const close = () => !busy && setOpen(false);
 
-  const run = async () => {
+  const run = async (file?: File) => {
     setBusy(true);
     setError('');
     try {
-      const r = await importFrom(input, (done, total) => setProgress([done, total]));
+      const onProgress = (done: number, total: number) => setProgress([done, total]);
+      const r: Imported = file ? await importFile(file, onProgress) : await importFrom(input, onProgress);
       const names = playlistsStore.get().map((p) => p.name);
       let name = r.name;
       for (let i = 2; names.includes(name); i++) name = `${r.name} (${i})`;
       const p = library.createPlaylist(name);
       const now = Date.now();
       const tracks = r.tracks.map((t) => ({ ...t, addedAt: now }));
-      const link = keep && r.link ? { url: input.trim(), source: r.link, syncedAt: now } : undefined;
+      const link = !file && keep && r.link ? { url: r.url ?? input.trim(), source: r.link, syncedAt: now } : undefined;
       playlistsStore.set((ps) => ps.map((x) => (x.id === p.id ? { ...x, tracks, ...(link ? { link } : {}) } : x)));
       setOpen(false);
       go({ name: 'playlist', id: p.id });
@@ -70,8 +74,9 @@ export function ImportDialog() {
       <div className="sheet import" role="dialog" aria-label="Importar lista" onClick={(e) => e.stopPropagation()}>
         <h3>Importar una lista</h3>
         <p className="muted small">
-          Pega el enlace de una lista pública de Spotify, YouTube Music, YouTube o Deezer. También vale pegar canciones, una por
-          línea, como <i>Artista - Canción</i>.
+          Pega el enlace de una lista pública de Spotify, Apple Music, YouTube Music, YouTube o Deezer (también el de «Compartir»
+          de sus apps). Vale pegar
+          canciones, una por línea, como <i>Artista - Canción</i>, o abrir un archivo de lista.
         </p>
         <textarea
           ref={field}
@@ -115,7 +120,21 @@ export function ImportDialog() {
             </span>
           </label>
         )}
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          accept=".csv,.tsv,.txt,.m3u,.m3u8,.xspf,.xml,text/*"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void run(f);
+          }}
+        />
         <div className="btn-row end">
+          <button className="btn btn-ghost import-file" onClick={() => picker.current?.click()} disabled={busy}>
+            Abrir archivo…
+          </button>
           <button className="btn btn-ghost" onClick={close} disabled={busy}>
             Cancelar
           </button>
@@ -124,8 +143,12 @@ export function ImportDialog() {
           </button>
         </div>
         <p className="muted small note">
-          De Spotify se leen como mucho 100 canciones por lista. Las listas privadas y tus "Me gusta" no se pueden leer: hazlas
-          públicas un momento o copia las canciones a una lista pública.
+          De Spotify se leen como mucho 100 canciones por lista y de Apple Music las primeras. Las listas privadas y tus "Me gusta"
+          no se pueden leer: hazlas públicas un momento o copia las canciones a una lista pública.
+          <br />
+          <b>Desde Tidal, Amazon Music, SoundCloud y otras apps:</b> exporta la lista a un archivo CSV (con la propia app o con
+          herramientas gratuitas como TuneMyMusic o Soundiiz) y ábrelo con «Abrir archivo…». También valen listas M3U, XSPF y
+          las exportadas de iTunes / Música.
         </p>
       </div>
     </div>

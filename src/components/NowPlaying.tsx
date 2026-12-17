@@ -21,6 +21,7 @@ import { knownArt } from '../lib/artwork';
 import { VersionsSheet } from './Versions';
 import { versionsFor } from '../lib/youtube';
 import { setSleep, useSleep } from '../lib/sleepTimer';
+import { appHidden } from '../lib/visibility';
 
 /** Temporizador para dormir: para la música en X minutos o al acabar la canción. */
 function SleepChip() {
@@ -30,7 +31,7 @@ function SleepChip() {
   // solo con el menú o el chip a la vista se refresca cada 30 s lo que queda
   useEffect(() => {
     if (sleep.kind !== 'at') return;
-    const iv = window.setInterval(() => tick((x) => x + 1), 30_000);
+    const iv = window.setInterval(() => !appHidden() && tick((x) => x + 1), 30_000);
     return () => window.clearInterval(iv);
   }, [sleep.kind]);
   const label =

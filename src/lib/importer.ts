@@ -1,9 +1,12 @@
-// Importar listas de otras apps: Spotify, YouTube / YouTube Music, Deezer o una lista de texto.
+// Importar listas de otras apps: Spotify, Apple Music, YouTube / YouTube Music, Deezer, una lista de
+// texto o un archivo (CSV de cualquier app o de herramientas como Exportify/TuneMyMusic/Soundiiz,
+// M3U, XSPF o la biblioteca de iTunes/Música).
 import { catalog, fromDz, type DzTrack } from './deezer';
 import { playlistIdFromUrl, youtubePlaylist } from './youtube';
 import { trackKey, type LinkSource, type Track } from './types';
+import { parseCsv, parseM3u, parseXml, type Item } from './listFiles';
 
-export type Source = 'spotify' | 'youtube' | 'deezer' | 'text';
+export type Source = 'spotify' | 'apple' | 'youtube' | 'deezer' | 'short' | 'text';
 
 export interface Imported {
   name: string;
@@ -12,12 +15,17 @@ export interface Imported {
   unmatched: number;
   /** se puede enlazar (mantener al día con la original) */
   link?: LinkSource;
+  /** enlace completo de la lista (si se pegó uno corto de compartir) */
+  url?: string;
 }
 
 export function detectSource(input: string): Source | null {
   const s = input.trim();
   if (!s) return null;
+  // enlaces cortos de «Compartir» de las apps de Deezer y Spotify
+  if (/^https:\/\/(link\.deezer\.com|deezer\.page\.link|dzr\.page\.link|spotify\.link|spotify\.app\.link)\//.test(s)) return 'short';
   if (/open\.spotify\.com\/|^spotify:/.test(s)) return 'spotify';
+  if (/^https:\/\/(?:embed\.)?music\.apple\.com\/([a-z]{2}\/)?(playlist|album)\//.test(s)) return 'apple';
   if (playlistIdFromUrl(s)) return 'youtube';
   if (/deezer\.com\/(?:\w+\/)?(playlist|album)\/\d+/.test(s)) return 'deezer';
   if (/^https?:\/\//.test(s)) return null;
@@ -116,13 +124,17 @@ function parseText(text: string) {
 export async function importFrom(input: string, onProgress: (done: number, total: number) => void, known?: Map<string, Track>): Promise<Imported> {
   const s = input.trim();
   switch (detectSource(s)) {
-    case 'spotify': {
-      const r = await fetch(`/api/spotify?url=${encodeURIComponent(s)}`);
-      const data = await r.json().catch(() => ({ error: 'No se pudo conectar con Spotify.' }));
-      if (!r.ok || data.error) throw new Error(data.error ?? 'No se pudo leer la lista de Spotify.');
-      if (!data.tracks.length) throw new Error('La lista de Spotify está vacía.');
+    case 'short': {
+      const full = await expandLink(s);
+      if (detectSource(full) === 'short' || !detectSource(full) || detectSource(full) === 'text') throw new Error('Ese enlace no lleva a una lista que se pueda importar.');
+      return { ...(await importFrom(full, onProgress, known)), url: full };
+    }
+    case 'spotify':
+    case 'apple': {
+      const src = detectSource(s) as 'spotify' | 'apple';
+      const data = await remoteList(src, s);
       const { tracks, unmatched } = await matchAll(data.tracks, onProgress, known);
-      return { name: data.name, tracks, unmatched, link: 'spotify' };
+      return { name: data.name, tracks, unmatched, link: src };
     }
     case 'youtube': {
       const { name, tracks } = await youtubePlaylist(playlistIdFromUrl(s)!, (n) => onProgress(n, 0));
@@ -145,6 +157,45 @@ export async function importFrom(input: string, onProgress: (done: number, total
       return { name: title || 'Lista importada', tracks, unmatched };
     }
     default:
-      throw new Error('Pega un enlace de Spotify, YouTube, YouTube Music o Deezer, o una lista de canciones.');
+      throw new Error('Pega un enlace de Spotify, Apple Music, YouTube, YouTube Music o Deezer, o una lista de canciones.');
   }
+}
+
+/** Abre un enlace corto de compartir (lo hace el servidor) y devuelve el enlace completo. */
+export async function expandLink(url: string): Promise<string> {
+  const r = await fetch(`/api/expand?url=${encodeURIComponent(url.trim())}`);
+  const data = await r.json().catch(() => ({ error: 'No se pudo abrir el enlace.' }));
+  if (!r.ok || data.error || !data.url) throw new Error(data.error ?? 'No se pudo abrir el enlace.');
+  return data.url;
+}
+
+const SERVICE = { spotify: 'Spotify', apple: 'Apple Music' } as const;
+/** Canciones de una lista de Spotify o Apple Music (las lee una función del servidor). */
+export async function remoteList(src: 'spotify' | 'apple', url: string): Promise<{ name: string; tracks: Item[] }> {
+  const r = await fetch(`/api/${src}?url=${encodeURIComponent(url.trim())}`);
+  const data = await r.json().catch(() => ({ error: `No se pudo conectar con ${SERVICE[src]}.` }));
+  if (!r.ok || data.error) throw new Error(data.error ?? `No se pudo leer la lista de ${SERVICE[src]}.`);
+  if (!data.tracks?.length) throw new Error(`La lista de ${SERVICE[src]} está vacía.`);
+  return data;
+}
+
+/** Importa un archivo: CSV, TXT, M3U/M3U8, XSPF o XML de iTunes. */
+export async function importFile(file: File, onProgress: (done: number, total: number) => void): Promise<Imported> {
+  if (file.size > 20_000_000) throw new Error('Ese archivo es demasiado grande.');
+  const text = await file.text();
+  const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? '';
+  const base = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Lista importada';
+  let name = base;
+  let items: Item[];
+  if (ext === 'm3u' || ext === 'm3u8' || text.startsWith('#EXTM3U')) items = parseM3u(text);
+  else if (ext === 'xspf' || ext === 'xml' || /^\s*<\?xml|^\s*<(playlist|plist)/.test(text)) {
+    const r = parseXml(text);
+    items = r.items;
+    if (r.name) name = r.name;
+  } else if (ext === 'csv' || ext === 'tsv' || /^[^\n]*[,;\t][^\n]*\n/.test(text) && /title|track|song|t[ií]tulo|canci|name/i.test(text.split('\n', 1)[0])) items = parseCsv(text);
+  else items = parseText(text);
+  if (!items.length) throw new Error('No he encontrado canciones en ese archivo.');
+  if (items.length > 5000) throw new Error('Ese archivo tiene más de 5000 canciones: divídelo en listas más pequeñas.');
+  const { tracks, unmatched } = await matchAll(items, onProgress);
+  return { name, tracks, unmatched };
 }

@@ -20,7 +20,7 @@ export interface Track {
   src?: string;
 }
 
-export type LinkSource = 'spotify' | 'deezer' | 'youtube';
+export type LinkSource = 'spotify' | 'deezer' | 'youtube' | 'apple';
 
 /** Lista enlazada: se mantiene al día con una lista de otra app. */
 export interface PlaylistLink {

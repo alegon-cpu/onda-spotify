@@ -1,4 +1,4 @@
-import { appHidden } from '../lib/visibility';
+import { appHidden, onVisibility } from '../lib/visibility';
 import { useEffect, useState, type FormEvent } from 'react';
 import { cloudEnabled, findByUsername, follow, markFollowersSeen, unfollow, useAccount, useFollowers, watchFriends, type Friend } from '../lib/cloud';
 import { sizedArt } from '../lib/artwork';
@@ -54,10 +54,14 @@ export function FriendsView() {
   const [addMsg, setAddMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [, tick] = useState(0);
 
+  // Lo que escuchan tus amigos, solo con Onda a la vista: con el móvil bloqueado en esta pantalla,
+  // cada canción de cada amigo despertaba el móvil para nada.
+  const [shown, setShown] = useState(!appHidden());
+  useEffect(() => onVisibility(() => setShown(!appHidden())), []);
   useEffect(() => {
-    if (status !== 'in') return;
+    if (status !== 'in' || !shown) return;
     return watchFriends(setFriends, (e) => setError(e.message));
-  }, [status]);
+  }, [status, shown]);
   // refresca los "hace X min"
   useEffect(() => {
     const t = setInterval(() => !appHidden() && tick((n) => n + 1), 60000);
