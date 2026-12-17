@@ -215,7 +215,8 @@ export function UpdatePrompt() {
   // Las versiones que solo cambian la web no molestan: se aplican solas cuando Onda está escondida
   // y sin sonar (o al pulsar «Buscar actualizaciones»). Solo sale el aviso si hay app que instalar.
   const quiet = !!rel && !needsApp(rel) && !asked;
-  const show = !!rel && !quiet && Date.now() >= later;
+  // siempre se avisa (también de las pequeñas); si Onda está escondida y sin sonar, se pone sola
+  const show = !!rel && Date.now() >= later;
 
   // Al pasar los 10 minutos de "más tarde", vuelve a salir
   useEffect(() => {

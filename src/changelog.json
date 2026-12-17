@@ -1,5 +1,12 @@
 [
   {
+    "version": "3.0.5",
+    "notes": [
+      "Arreglados los cortes de un instante en el sonido: Onda pedía a YouTube la calidad del vídeo una y otra vez y cada vez se recargaba un trocito; ahora se pide una sola vez por canción (hay que actualizar la app)",
+      "Vuelve el aviso de actualizar también en las versiones pequeñas (si Onda está escondida y sin sonar, se sigue poniendo sola)"
+    ]
+  },
+  {
     "version": "3.0.4",
     "notes": [
       "Aleatorio arreglado: si lo activas a mitad de una lista se mezcla lo que queda, si lo quitas vuelve al orden de la lista sin cortar la canción, y al acabar se vuelve a mezclar la misma lista",

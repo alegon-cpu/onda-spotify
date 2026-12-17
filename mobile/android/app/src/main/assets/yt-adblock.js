@@ -103,13 +103,22 @@
   // 2b) Calidad mínima cuando el vídeo no se ve (tapado por la portada o con la app en segundo
   // plano): Onda lo pide con postMessage. Ahorra datos, batería y CPU; el audio no cambia.
   var wantSmall = false;
+  // La calidad se pide UNA vez por vídeo (y si cambia lo que se quiere). Antes se pedía en cada cambio
+  // del reproductor: muchas canciones no tienen la calidad más baja, YouTube seguía en otra, se volvía a
+  // pedir sin parar y cada petición recargaba un trozo: de ahí los cortes de un instante en el sonido.
+  var qualityDone = '';
   function applyQuality() {
     var mp = document.getElementById('movie_player');
     if (!mp || typeof mp.setPlaybackQualityRange !== 'function') return;
     try {
-      var q = mp.getPlaybackQuality ? mp.getPlaybackQuality() : '';
-      if (wantSmall && q !== 'tiny') mp.setPlaybackQualityRange('tiny', 'tiny');
-      else if (!wantSmall && (q === 'tiny' || q === 'small')) mp.setPlaybackQualityRange('auto', 'auto');
+      var data = mp.getVideoData ? mp.getVideoData() : null;
+      var id = (data && data.video_id) || '';
+      if (!id) return;
+      var key = id + '|' + (wantSmall ? 's' : 'a');
+      if (key === qualityDone) return;
+      qualityDone = key;
+      if (wantSmall) mp.setPlaybackQualityRange('tiny', 'tiny');
+      else mp.setPlaybackQualityRange('auto', 'auto');
     } catch (e) {}
   }
   window.addEventListener('message', function (e) {

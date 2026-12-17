@@ -1,6 +1,6 @@
 [package]
 name = "onda"
-version = "3.0.0"
+version = "3.0.5"
 description = "Onda para PC"
 edition = "2021"
 

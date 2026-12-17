@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Onda",
-  "version": "3.0.0",
+  "version": "3.0.5",
   "identifier": "app.onda.desktop",
   "build": {
     "frontendDist": "../dist"
