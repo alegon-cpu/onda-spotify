@@ -1,0 +1,25 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "onda-web",
+  "description": "La web de Onda puede hablar con la app de PC (solo desde su propia dirección).",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://onda-spotify.vercel.app"
+    ]
+  },
+  "permissions": [
+    "core:event:default",
+    "allow-set-activity",
+    "allow-set-now-playing",
+    "allow-set-mini-cmd",
+    "allow-set-close-to-tray",
+    "allow-win-minimize",
+    "allow-win-toggle-maximize",
+    "allow-win-is-maximized",
+    "allow-win-close",
+    "allow-install-update"
+  ]
+}

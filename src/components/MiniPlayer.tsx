@@ -3,6 +3,7 @@ import { desktop } from '../lib/device';
 import { favoritesStore, library, useStore } from '../lib/store';
 import { trackKey } from '../lib/types';
 import { Art } from './Art';
+import { WinButtons } from './WinButtons';
 import { ExpandIcon, HeartIcon, HeartOutlineIcon, NextIcon, PauseIcon, PlayIcon, PrevIcon } from './Icons';
 
 /**
@@ -18,6 +19,7 @@ export function MiniPlayer() {
     <div className="mini-player">
       <div className="mini-drag">
         <span className="mini-title">{t ? `${t.title} · ${t.artist}` : 'Onda'}</span>
+        <WinButtons max={false} />
       </div>
       <div className="mini-row">
         {t ? <Art t={t} eager px={144} /> : <span className="mini-art-empty">♪</span>}

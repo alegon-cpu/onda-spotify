@@ -23,7 +23,9 @@ export function isStandalone(): boolean {
 }
 
 /** App de PC (.exe): ventana propia con la barra de título dibujada por la app. */
-export const isDesktopApp = isNativeApp && /Electron\//.test(ua);
+export const isDesktopApp = isNativeApp && /Electron\/|OndaRust\//.test(ua);
+/** 3.0.0+: la app de PC hecha en Rust (Tauri), que usa el navegador de Windows (WebView2). */
+export const isRustApp = isNativeApp && /OndaRust\//.test(ua);
 
 /** Puente con la app de PC (lo expone su preload). */
 export interface OndaDesktop {
@@ -39,6 +41,13 @@ export interface OndaDesktop {
   setMini?: (on: boolean) => void;
   onMini?: (cb: (on: boolean) => void) => void;
   setCloseToTray?: (on: boolean) => void;
+  /** 3.0.0+ (app en Rust): botones de la ventana, que dibuja Onda */
+  win?: {
+    minimize: () => void;
+    toggleMaximize: () => void;
+    close: () => void;
+    onMaximized?: (cb: (maximized: boolean) => void) => void;
+  };
   setActivity(a: { playing: boolean; title: string; artist: string; album?: string; cover?: string; positionMs: number; durationMs: number; url?: string } | null): void;
 }
 export const desktop: OndaDesktop | undefined = (window as unknown as { ondaDesktop?: OndaDesktop }).ondaDesktop;

@@ -15,6 +15,7 @@ import { RouterContext, useRouterState, type Tab } from './hooks/useRouter';
 import { PlayerContext } from './hooks/usePlayerContext';
 import { library, playlistsStore, favoritesStore, savedArtistsStore, settingsStore, updateSettings, useStore } from './lib/store';
 import { desktop, isDesktopApp, isMobile } from './lib/device';
+import { WinButtons } from './components/WinButtons';
 import { Ambient } from './components/Ambient';
 import { NO_ART } from './lib/types';
 import { accentOf } from './lib/theme';
@@ -324,6 +325,7 @@ export default function App() {
                   <span className="muted">{current.artist}</span>
                 </span>
               )}
+              <WinButtons />
             </header>
           )}
           {/* Barra lateral (ordenador) */}

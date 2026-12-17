@@ -7,7 +7,7 @@
     "androidScheme": "https"
   },
   "android": {
-    "appendUserAgent": "OndaApp/2.5.0",
+    "appendUserAgent": "OndaApp/3.0.0",
     "backgroundColor": "#0b0915"
   }
 }

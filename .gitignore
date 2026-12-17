@@ -16,3 +16,8 @@ mobile/android/keys/
 
 # Documento para pasar a otra persona (no va al repo)
 prompt-app-musica-por-fases.md
+
+# App de PC en Rust: lo que se compila no va al repositorio (la carpeta dist vacía sí)
+desktop-rs/src-tauri/target/
+desktop-rs/src-tauri/gen/
+!desktop-rs/dist

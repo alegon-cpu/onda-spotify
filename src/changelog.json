@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.0.0",
+    "notes": [
+      "Onda para PC, rehecha en Rust: el instalador pasa de 120 MB a 2 MB y gasta bastante menos memoria (en la bandeja, unos 14 MB)",
+      "Todo sigue igual: tu biblioteca, listas, ajustes y sesión pasan solos a la app nueva, y la vieja se quita sola",
+      "Mismo Onda de siempre: barra propia, bandeja, mini reproductor, atajos, Discord, bloqueo de anuncios, visualizador e igualar volumen"
+    ]
+  },
+  {
     "version": "2.5.1",
     "notes": [
       "Se acabó el aviso de actualizar en bucle: las versiones pequeñas se ponen solas cuando Onda está escondida y sin sonar, sin preguntar",

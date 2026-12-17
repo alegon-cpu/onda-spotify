@@ -1,0 +1,15 @@
+{
+  "name": "onda-desktop-rs",
+  "private": true,
+  "version": "3.0.0",
+  "description": "Onda para PC (Rust + Tauri)",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build",
+    "icons": "tauri icon ../desktop/build/icon.png",
+    "dist": "tauri build && node ../scripts/pack-rs.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
