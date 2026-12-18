@@ -1305,3 +1305,5 @@ body { background: var(--bg); }
 .np-stage { container-type: inline-size; }
 .np-video.cover-slot { max-height: 100cqw; }
 .video-dock .vd-cover { inset: auto; left: 50%; top: 50%; height: 74%; max-width: 74%; aspect-ratio: 1; transform: translate(-50%, -50%); }
+/* El vídeo cambia de sitio al momento: si no, al cerrar la pantalla grande se encogía tapando la app */
+.video-dock.slotted { transition: none; }

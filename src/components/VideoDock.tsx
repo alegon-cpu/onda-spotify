@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { settingsStore, useStore } from '../lib/store';
 import { usePlayerCtx } from '../hooks/usePlayerContext';
 import { Art } from './Art';
@@ -51,7 +51,7 @@ export const onVideoVisible = (l: Listener) => {
 export function VideoSlot({ className = '', full = false, backdrop = false }: { className?: string; full?: boolean; backdrop?: boolean }) {
   const mode = videoMode(useStore(settingsStore));
   if (backdrop) return mode === 'nunca' ? null : <RealSlot className={`video-backdrop ${className}`} />;
-  return !full && mode === 'siempre' ? <RealSlot className={className} /> : <CoverSlot className={className} />;
+  return !full && mode === 'siempre' ? <UnderSlot className={className} /> : <CoverSlot className={className} />;
 }
 
 function CoverSlot({ className }: { className: string }) {
@@ -65,7 +65,13 @@ function CoverSlot({ className }: { className: string }) {
   );
 }
 
-function RealSlot({ className }: { className: string }) {
+/** Hueco del panel: debajo queda la portada, por si el vídeo está en otro sitio (nada de cuadros negros) */
+function UnderSlot({ className }: { className: string }) {
+  const t = usePlayerCtx().state.current;
+  return <RealSlot className={`cover-slot ${className}`}>{t && <Art t={t} big alt={`Portada de ${t.title}`} />}</RealSlot>;
+}
+
+function RealSlot({ className, children }: { className: string; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -79,10 +85,24 @@ function RealSlot({ className }: { className: string }) {
       notify();
     };
   }, []);
-  return <div ref={ref} className={`video-slot ${className}`} />;
+  return (
+    <div ref={ref} className={`video-slot ${className}`}>
+      {children}
+    </div>
+  );
 }
 
-type Rect = { top: number; left: number; width: number; height: number; back: boolean };
+type Rect = { top: number; left: number; width: number; height: number; back: boolean; clip: string };
+
+/** Lo que el contenedor con scroll tapa del hueco: el vídeo flota encima de todo y hay que recortarlo igual */
+function clipOf(el: HTMLElement, r: DOMRect) {
+  let p = el.parentElement;
+  while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
+  if (!p) return '';
+  const b = p.getBoundingClientRect();
+  const c = [b.top - r.top, r.right - b.right, r.bottom - b.bottom, b.left - r.left].map((n) => Math.max(0, Math.round(n)));
+  return c.some(Boolean) ? `inset(${c.map((n) => `${n}px`).join(' ')})` : '';
+}
 
 export function VideoDock({ active, hostId }: { active: boolean; hostId: string }) {
   const [rect, setRect] = useState<Rect | null>(null);
@@ -99,13 +119,15 @@ export function VideoDock({ active, hostId }: { active: boolean; hostId: string 
       raf.current = requestAnimationFrame(() => {
         const el = [...slots].reverse().find((x) => x.offsetParent !== null && x.clientHeight > 0);
         if (!el) return setRect((o) => (o ? null : o));
-        const r = el.getBoundingClientRect();
         const back = el.classList.contains('video-backdrop');
+        // la pantalla grande entra deslizándose: el fondo va ya a su sitio final, sin medirlo a medias
+        const r = back ? new DOMRect(0, 0, window.innerWidth, window.innerHeight) : el.getBoundingClientRect();
+        const clip = back ? '' : clipOf(el, r);
         // solo si se ha movido: si no, nada que volver a dibujar
         setRect((o) =>
-          o && o.top === r.top && o.left === r.left && o.width === r.width && o.height === r.height && o.back === back
+          o && o.top === r.top && o.left === r.left && o.width === r.width && o.height === r.height && o.back === back && o.clip === clip
             ? o
-            : { top: r.top, left: r.left, width: r.width, height: r.height, back },
+            : { top: r.top, left: r.left, width: r.width, height: r.height, back, clip },
         );
       });
     };
@@ -127,7 +149,7 @@ export function VideoDock({ active, hostId }: { active: boolean; hostId: string 
   useEffect(() => setShown(visible), [visible]);
 
   const style = rect
-    ? ({ top: rect.top, left: rect.left, width: rect.width, height: rect.height, ['--vblur' as string]: `${videoBlur(s)}px` } as React.CSSProperties)
+    ? ({ top: rect.top, left: rect.left, width: rect.width, height: rect.height, clipPath: rect.clip || undefined, ['--vblur' as string]: `${videoBlur(s)}px` } as React.CSSProperties)
     : undefined;
   const where = !rect ? 'hidden-video' : rect.back ? 'backdrop' : 'slotted';
   return (

@@ -148,12 +148,16 @@ export function setArtSaver(on: boolean) {
   saver = on;
 }
 
-export function sizedArt(url: string, px: number) {
+/** Deezer a veces manda álbumes o artistas sin imagen (null): se enseña el icono de «sin portada» en vez de romper la pantalla */
+
+export function sizedArt(url: string | null | undefined, px: number) {
+  if (!url) return NO_ART;
   if (saver) px = Math.min(px, 250);
   return url.replace(/\/(\d{2,4})x\1-/, `/${px}x${px}-`);
 }
 
-export function bigArt(url: string) {
+export function bigArt(url: string | null | undefined) {
+  if (!url) return NO_ART;
   if (saver) return sizedArt(url, 250);
   return url
     .replace(/\/(\d{2,3})x\1-/, '/1000x1000-')

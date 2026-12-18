@@ -1,5 +1,12 @@
 [
   {
+    "version": "3.0.8",
+    "notes": [
+      "Arreglado: Inicio y otras pantallas podían fallar enteras si un álbum o artista venía sin portada",
+      "Vídeo en «Siempre»: ya no tapa el menú al cerrar la pantalla grande, no se sale del panel al bajar y no deja cuadros negros"
+    ]
+  },
+  {
     "version": "3.0.7",
     "notes": [
       "«Vídeo de la canción» en Ajustes: Nunca, En grande o Siempre. La portada va siempre delante y el vídeo se ve detrás, de fondo, recortado para que no se vea nada de YouTube",
